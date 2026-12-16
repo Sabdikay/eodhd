@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/google/go-querystring/query"
 	"net/url"
+	"strings"
 )
 
 // Ticker represents a security listed on an exchange returned by the Tickers endpoint.
@@ -57,6 +58,10 @@ func (t *TickerParams) GetEncoded() (string, error) {
 
 // BuildPath constructs the full exchange-symbol-list request URL from baseUrl.
 func (t *TickerParams) BuildPath(baseUrl *url.URL) (string, error) {
+	if t.ExchangeCode == nil || strings.TrimSpace(*t.ExchangeCode) == "" {
+		return "", fmt.Errorf("exchange code is required")
+	}
+
 	basePath := fmt.Sprintf("exchange-symbol-list/%s", *t.ExchangeCode)
 	bURLCopy := *baseUrl
 	bURL := &bURLCopy
@@ -84,6 +89,10 @@ func NewTickerService(c RequestClient) *TickerService {
 // GetTickers fetches all tickers listed on exchangeCode in the requested format.
 // Cancelling ctx ends the rate-limit wait, the request and any pending retry.
 func (t *TickerService) GetTickers(ctx context.Context, exchangeCode string, format *RequestFormat) ([]*Ticker, *Response, error) {
+	if strings.TrimSpace(exchangeCode) == "" {
+		return nil, nil, fmt.Errorf("exchange code is required")
+	}
+
 	var reqForm RequestFormat
 	if format == nil {
 		reqForm = formatCSV

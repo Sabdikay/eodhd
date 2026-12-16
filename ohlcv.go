@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/google/go-querystring/query"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -94,6 +95,16 @@ func NewOhlcvService(c RequestClient) *OhlcvService {
 // GetOhlcv fetches historical end-of-day OHLCV bars for symbol on countryCode within the optional date range.
 // Cancelling ctx ends the rate-limit wait, the request and any pending retry.
 func (o *OhlcvService) GetOhlcv(ctx context.Context, symbol string, countryCode *string, format *RequestFormat, from, to *time.Time) ([]*Ohlcv, *Response, error) {
+	if strings.TrimSpace(symbol) == "" {
+		return nil, nil, fmt.Errorf("symbol is required")
+	}
+	if countryCode != nil && strings.TrimSpace(*countryCode) == "" {
+		return nil, nil, fmt.Errorf("country code must not be blank")
+	}
+	if from != nil && to != nil && from.Format(urlDateFormat) > to.Format(urlDateFormat) {
+		return nil, nil, fmt.Errorf("from date must not be after to date")
+	}
+
 	var f *RequestFormat
 	if format == nil {
 		f = GetFormatCsv()
