@@ -130,6 +130,14 @@ func NewClient(token string, options ...ClientOption) (*Client, error) {
 			return min(retryablehttp.RateLimitLinearJitterBackoff(minWait, maxWait, attemptNum, resp), maxRetryDelay)
 		},
 		ErrorHandler: retryablehttp.PassthroughErrorHandler,
+		// EODHD counts every attempt against the per-minute quota, so each
+		// retry waits on the limiter as the first attempt does in Do.
+		PrepareRetry: func(req *http.Request) error {
+			if limiter := client.limiter.Load(); limiter != nil {
+				return waitForLimiter(req.Context(), limiter)
+			}
+			return nil
+		},
 		HTTPClient:   httpClient,
 		RetryWaitMin: 250 * time.Millisecond,
 		RetryWaitMax: 1 * time.Second,
@@ -327,9 +335,10 @@ func (e *APIError) Error() string {
 //
 // The first response that carries an X-RateLimit-Limit header configures the
 // client's rate limiter. Every later call waits on that limiter before it sends
-// its request. If the context ends first, or its deadline comes before the
-// limiter would allow the request, Do returns an error that matches the
-// context's error with errors.Is.
+// its request, and again before each retry, because EODHD counts retries
+// against the same quota. If the context ends first, or its deadline comes
+// before the limiter would allow the request, Do returns an error that matches
+// the context's error with errors.Is.
 func (c *Client) Do(req *retryablehttp.Request, data interface{}) (*Response, error) {
 	if limiter := c.limiter.Load(); limiter != nil {
 		if err := waitForLimiter(req.Context(), limiter); err != nil {
