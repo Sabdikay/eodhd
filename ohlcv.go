@@ -43,10 +43,13 @@ func (o *OhlcvParams) GetEncoded() (string, error) {
 
 // BuildPath constructs the full OHLCV request URL from baseUrl.
 func (o *OhlcvParams) BuildPath(baseUrl *url.URL) (string, error) {
-	basePath := fmt.Sprintf("eod/%s.%s", o.Symbol, o.CountryCode)
+	segment, err := escapePathSegment(o.Symbol + "." + o.CountryCode)
+	if err != nil {
+		return "", err
+	}
 	bURLCopy := *baseUrl
 	bURL := &bURLCopy
-	bURL = bURL.JoinPath(basePath)
+	bURL = bURL.JoinPath("eod", segment)
 	encoded, err := o.GetEncoded()
 	if err != nil {
 		return "", err

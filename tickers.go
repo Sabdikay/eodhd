@@ -62,10 +62,13 @@ func (t *TickerParams) BuildPath(baseUrl *url.URL) (string, error) {
 		return "", fmt.Errorf("exchange code is required")
 	}
 
-	basePath := fmt.Sprintf("exchange-symbol-list/%s", *t.ExchangeCode)
+	segment, err := escapePathSegment(*t.ExchangeCode)
+	if err != nil {
+		return "", err
+	}
 	bURLCopy := *baseUrl
 	bURL := &bURLCopy
-	bURL = bURL.JoinPath(basePath)
+	bURL = bURL.JoinPath("exchange-symbol-list", segment)
 	encoded, err := t.GetEncoded()
 	if err != nil {
 		return "", err
