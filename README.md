@@ -107,6 +107,27 @@ if errors.Is(err, context.DeadlineExceeded) {
 }
 ```
 
+### API Errors
+
+Use `errors.As` with `*eodhd.APIError` to inspect the HTTP status of an
+API error without matching error strings.
+For an API error the client also returns a response with the original HTTP
+headers, including rate-limit values when the server sends them. A transport
+error, such as a connection failure, may have no response.
+
+```go
+exchanges, resp, err := client.ExchangesService.GetExchanges(ctx)
+if err != nil {
+	var apiErr *eodhd.APIError
+	if errors.As(err, &apiErr) && resp != nil {
+		log.Printf("EODHD returned HTTP %d (rate limit remaining: %d)",
+			apiErr.StatusCode, resp.RateLimitRemaining)
+	}
+	return err
+}
+log.Printf("Fetched %d exchanges", len(exchanges))
+```
+
 ### API Token
 
 EODHD accepts the token only as the `api_token` query parameter, so every request URL carries it over HTTPS. The client masks it as `api_token=REDACTED` everywhere it hands a URL back to you: in errors that include the request URL, such as connection failures, and in `resp.Request.URL`. If you build requests yourself with `NewGetRequest` or `Do`, or log URLs in your own transport, redact the token there too.
