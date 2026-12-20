@@ -74,7 +74,7 @@ Most endpoints accept a `*eodhd.RequestFormat` argument (defaulting to CSV when 
 
 Every `*eodhd.Response` carries the values of EODHD's rate-limit headers: `RateLimit` (from `X-RateLimit-Limit`, per minute) and `RateLimitRemaining` (from `X-RateLimit-Remaining`).
 
-The client builds a token-bucket limiter from the first response that carries `X-RateLimit-Limit`, and waits on it before every later request. The first request is not throttled, because the limit is only known from its response. `SetPercentOfRateLimit(p)` sets the fraction of the limit the limiter is configured with and sets its burst to `1 - p`. The defaults are `DefaultRateLimitPercent` (0.75) and `DefaultBurstPercent` (0.25). `NewClient` returns an error if `p` is outside `[0, 1]`. With `p = 0` the client does not throttle.
+The client builds a token-bucket limiter from the first response that carries `X-RateLimit-Limit`, and waits on it before every later request. Retries count as requests too: each retry of a 429 or 5xx response waits on the limiter as well as on the retry backoff. The first request is not throttled, because the limit is only known from its response. `SetPercentOfRateLimit(p)` sets the fraction of the limit the limiter is configured with and sets its burst to `1 - p`. The defaults are `DefaultRateLimitPercent` (0.75) and `DefaultBurstPercent` (0.25). `NewClient` returns an error if `p` is outside `[0, 1]`. With `p = 0` the client does not throttle.
 
 ```go
 client, err := eodhd.NewClient(
