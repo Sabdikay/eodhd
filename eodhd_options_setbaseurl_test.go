@@ -7,6 +7,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 )
 
@@ -55,4 +56,26 @@ func TestSetBaseURL(t *testing.T) {
 			t.Errorf("NewClient accepted base URL %q", bad)
 		}
 	}
+}
+
+// One SetBaseURL option may be shared by clients built concurrently, so the
+// option must not write to its captured argument. Run with -race.
+func TestSetBaseURLSharedOptionConcurrent(t *testing.T) {
+	opt := SetBaseURL(" https://example.com/api ")
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			c, err := NewClient("token", opt)
+			if err != nil {
+				t.Errorf("NewClient: %v", err)
+				return
+			}
+			if got, want := c.GetBaseUrl().String(), "https://example.com/api/"; got != want {
+				t.Errorf("base URL = %q, want %q", got, want)
+			}
+		}()
+	}
+	wg.Wait()
 }

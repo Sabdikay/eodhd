@@ -50,11 +50,11 @@ func SetTimeout(timeout time.Duration) ClientOption {
 // includes a query, fragment, or credentials.
 func SetBaseURL(baseURL string) ClientOption {
 	return func(c *Client) error {
-		baseURL = strings.TrimSpace(baseURL)
-		if baseURL == "" {
+		trimmed := strings.TrimSpace(baseURL)
+		if trimmed == "" {
 			return errors.New("base URL must not be empty")
 		}
-		parsed, err := url.Parse(baseURL)
+		parsed, err := url.Parse(trimmed)
 		if err != nil {
 			return err
 		}
@@ -67,6 +67,6 @@ func SetBaseURL(baseURL string) ClientOption {
 		if parsed.User != nil {
 			return errors.New("base URL must not include credentials")
 		}
-		return c.setBaseUrl(baseURL)
+		return c.setBaseUrl(trimmed)
 	}
 }
