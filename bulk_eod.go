@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/google/go-querystring/query"
 	"net/url"
+	"strings"
 )
 
 // BulkEod represents a single end-of-day record returned by the Bulk EOD endpoint.
@@ -93,6 +94,10 @@ func NewBulkEodService(c RequestClient) *BulkEodService {
 // GetBulkEod fetches the last day's bulk end-of-day data for the given exchange and format.
 // Cancelling ctx ends the rate-limit wait, the request and any pending retry.
 func (b *BulkEodService) GetBulkEod(ctx context.Context, exchange *string, format *RequestFormat) ([]*BulkEod, *Response, error) {
+	if exchange != nil && strings.TrimSpace(*exchange) == "" {
+		return nil, nil, fmt.Errorf("exchange must not be blank")
+	}
+
 	params := NewBulkEodParams(b.c.GetApiToken(), exchange, format)
 	u, err := params.BuildPath(b.c.GetBaseUrl())
 	if err != nil {
