@@ -96,6 +96,7 @@ func NewOhlcvService(c RequestClient) *OhlcvService {
 }
 
 // GetOhlcv fetches historical end-of-day OHLCV bars for symbol on countryCode within the optional date range.
+// symbol and countryCode are path-escaped by the library, so pass raw values, not pre-escaped ones.
 // Cancelling ctx ends the rate-limit wait, the request and any pending retry.
 func (o *OhlcvService) GetOhlcv(ctx context.Context, symbol string, countryCode *string, format *RequestFormat, from, to *time.Time) ([]*Ohlcv, *Response, error) {
 	if strings.TrimSpace(symbol) == "" {

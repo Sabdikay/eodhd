@@ -90,6 +90,7 @@ func NewTickerService(c RequestClient) *TickerService {
 }
 
 // GetTickers fetches all tickers listed on exchangeCode in the requested format.
+// exchangeCode is path-escaped by the library, so pass raw values, not pre-escaped ones.
 // Cancelling ctx ends the rate-limit wait, the request and any pending retry.
 func (t *TickerService) GetTickers(ctx context.Context, exchangeCode string, format *RequestFormat) ([]*Ticker, *Response, error) {
 	if strings.TrimSpace(exchangeCode) == "" {

@@ -95,6 +95,7 @@ func NewBulkEodService(c RequestClient) *BulkEodService {
 }
 
 // GetBulkEod fetches the last day's bulk end-of-day data for the given exchange and format.
+// exchange is path-escaped by the library, so pass raw values, not pre-escaped ones.
 // Cancelling ctx ends the rate-limit wait, the request and any pending retry.
 func (b *BulkEodService) GetBulkEod(ctx context.Context, exchange *string, format *RequestFormat) ([]*BulkEod, *Response, error) {
 	if exchange != nil && strings.TrimSpace(*exchange) == "" {
