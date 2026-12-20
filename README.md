@@ -72,7 +72,7 @@ Most endpoints accept a `*eodhd.RequestFormat` argument (defaulting to CSV when 
 
 ### Base URL
 
-`SetBaseURL` points requests at another origin, such as an `httptest.Server`, a proxy or a mirror of the API instead of the default `https://eodhd.com/api/`. A trailing slash is added when missing. `NewClient` returns an error for an empty URL or one without a scheme and host.
+`SetBaseURL` points requests at another origin, such as an `httptest.Server`, a proxy or a mirror of the API instead of the default `https://eodhd.com/api/`. A trailing slash is added when missing. `NewClient` returns an error for an empty URL, one without a scheme and host, or one that includes a query, fragment, or credentials.
 
 ```go
 srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

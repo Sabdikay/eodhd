@@ -42,7 +42,15 @@ func TestSetBaseURL(t *testing.T) {
 		t.Fatalf("exchanges = %+v, want the US exchange", exchanges)
 	}
 
-	for _, bad := range []string{"", "not a url", "/relative/only", "://bad"} {
+	for _, bad := range []string{
+		"",
+		"not a url",
+		"/relative/only",
+		"://bad",
+		"https://example.com/api?key=abc",
+		"https://example.com/api#fragment",
+		"https://user:pass@example.com/api",
+	} {
 		if _, err := NewClient("token", SetBaseURL(bad)); err == nil {
 			t.Errorf("NewClient accepted base URL %q", bad)
 		}
