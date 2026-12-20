@@ -67,10 +67,13 @@ func (b *BulkEodParams) GetEncoded() (string, error) {
 
 // BuildPath constructs the full Bulk EOD request URL from baseUrl.
 func (b *BulkEodParams) BuildPath(baseUrl *url.URL) (string, error) {
-	basePath := fmt.Sprintf("eod-bulk-last-day/%s", b.Exchange)
+	segment, err := escapePathSegment(b.Exchange)
+	if err != nil {
+		return "", err
+	}
 	bURLCopy := *baseUrl
 	bURL := &bURLCopy
-	bURL = bURL.JoinPath(basePath)
+	bURL = bURL.JoinPath("eod-bulk-last-day", segment)
 	encoded, err := b.GetEncoded()
 	if err != nil {
 		return "", err
@@ -92,6 +95,7 @@ func NewBulkEodService(c RequestClient) *BulkEodService {
 }
 
 // GetBulkEod fetches the last day's bulk end-of-day data for the given exchange and format.
+// exchange is path-escaped by the library, so pass raw values, not pre-escaped ones.
 // Cancelling ctx ends the rate-limit wait, the request and any pending retry.
 func (b *BulkEodService) GetBulkEod(ctx context.Context, exchange *string, format *RequestFormat) ([]*BulkEod, *Response, error) {
 	if exchange != nil && strings.TrimSpace(*exchange) == "" {

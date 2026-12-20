@@ -62,10 +62,13 @@ func (t *TickerParams) BuildPath(baseUrl *url.URL) (string, error) {
 		return "", fmt.Errorf("exchange code is required")
 	}
 
-	basePath := fmt.Sprintf("exchange-symbol-list/%s", *t.ExchangeCode)
+	segment, err := escapePathSegment(*t.ExchangeCode)
+	if err != nil {
+		return "", err
+	}
 	bURLCopy := *baseUrl
 	bURL := &bURLCopy
-	bURL = bURL.JoinPath(basePath)
+	bURL = bURL.JoinPath("exchange-symbol-list", segment)
 	encoded, err := t.GetEncoded()
 	if err != nil {
 		return "", err
@@ -87,6 +90,7 @@ func NewTickerService(c RequestClient) *TickerService {
 }
 
 // GetTickers fetches all tickers listed on exchangeCode in the requested format.
+// exchangeCode is path-escaped by the library, so pass raw values, not pre-escaped ones.
 // Cancelling ctx ends the rate-limit wait, the request and any pending retry.
 func (t *TickerService) GetTickers(ctx context.Context, exchangeCode string, format *RequestFormat) ([]*Ticker, *Response, error) {
 	if strings.TrimSpace(exchangeCode) == "" {
