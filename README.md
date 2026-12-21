@@ -1,6 +1,7 @@
 # eodhd
 
 [![CI](https://github.com/paulschick/eodhd/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/paulschick/eodhd/actions/workflows/ci.yml)
+[![Coverage](https://codecov.io/gh/paulschick/eodhd/graph/badge.svg?branch=master)](https://app.codecov.io/gh/paulschick/eodhd)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Go Reference](https://pkg.go.dev/badge/github.com/paulschick/eodhd.svg)](https://pkg.go.dev/github.com/paulschick/eodhd)
 
@@ -12,7 +13,7 @@ Go API wrapper for the [EODHD (End of Day Historical Data)](https://eodhd.com/fi
 - **`Retry-After` support.** Retries of `429` and `503` responses wait as long as the server asks, up to 60 seconds.
 - **Context cancellation.** Cancelling a call's `context.Context` ends the rate-limit wait, the request in flight, and any pending retry.
 - **Token redaction.** The client masks your API token in the errors and response URLs it returns.
-- **Tested.** Tests cover 92.8% of the package's statements (`go test -cover .`).
+- **Tested.** CI runs the test suite with Go's race detector on every pull request.
 
 ## Installation
 
