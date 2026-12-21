@@ -70,6 +70,19 @@ Most endpoints accept a `*eodhd.RequestFormat` argument (defaulting to CSV when 
 - `eodhd.GetFormatCsv()` — CSV format
 - `eodhd.GetFormatJson()` — JSON format
 
+### Base URL
+
+`SetBaseURL` points requests at another origin, such as an `httptest.Server`, a proxy or a mirror of the API instead of the default `https://eodhd.com/api/`. A trailing slash is added when missing. `NewClient` returns an error for an empty URL, one without a scheme and host, or one that includes a query, fragment, or credentials.
+
+```go
+srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	_, _ = w.Write([]byte(`[{"Name":"US","Code":"US"}]`))
+}))
+defer srv.Close()
+
+client, err := eodhd.NewClient(apiToken, eodhd.SetBaseURL(srv.URL+"/api"))
+```
+
 ### Rate Limiting
 
 Every `*eodhd.Response` carries the values of EODHD's rate-limit headers: `RateLimit` (from `X-RateLimit-Limit`, per minute) and `RateLimitRemaining` (from `X-RateLimit-Remaining`).
