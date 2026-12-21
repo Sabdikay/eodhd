@@ -1,9 +1,19 @@
 # eodhd
 
+[![CI](https://github.com/paulschick/eodhd/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/paulschick/eodhd/actions/workflows/ci.yml)
+[![Coverage](https://codecov.io/gh/paulschick/eodhd/graph/badge.svg?branch=master)](https://app.codecov.io/gh/paulschick/eodhd)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Go Reference](https://pkg.go.dev/badge/github.com/paulschick/eodhd.svg)](https://pkg.go.dev/github.com/paulschick/eodhd)
 
 Go API wrapper for the [EODHD (End of Day Historical Data)](https://eodhd.com/financial-apis/) financial API, with built-in rate limiting, automatic retries, and support for both CSV and JSON response formats.
+
+## Why this client
+
+- **Rate limiting from EODHD's own headers.** The client reads your per-minute limit from the first response that reports it, then paces later requests and retries against it.
+- **`Retry-After` support.** Retries of `429` and `503` responses wait as long as the server asks, up to 60 seconds.
+- **Context cancellation.** Cancelling a call's `context.Context` ends the rate-limit wait, the request in flight, and any pending retry.
+- **Token redaction.** The client masks your API token in the errors and response URLs it returns.
+- **Tested.** CI runs the test suite with Go's race detector on every pull request.
 
 ## Installation
 
@@ -145,6 +155,23 @@ log.Printf("Fetched %d exchanges", len(exchanges))
 
 EODHD accepts the token only as the `api_token` query parameter, so every request URL carries it over HTTPS. The client masks it as `api_token=REDACTED` everywhere it hands a URL back to you: in errors that include the request URL, such as connection failures, and in `resp.Request.URL`. If you build requests yourself with `NewGetRequest` or `Do`, or log URLs in your own transport, redact the token there too.
 
+## Status and roadmap
+
+The client covers four endpoints today: historical OHLCV, bulk end-of-day prices, tickers, and exchanges.
+
+These endpoints are next:
+
+- Fundamentals
+- Intraday prices
+- Dividends and splits
+- Real-time prices
+
+If you need one of them, or one that is not listed, [open an issue](https://github.com/paulschick/eodhd/issues).
+
+## Contributing
+
+Contributions from people and AI agents are welcome. A human maintainer reviews every change before it is merged. See [CONTRIBUTING.md](CONTRIBUTING.md) for the guidelines and the definition of done.
+
 ## API Documentation
 
 For full endpoint specifications, exchange codes, and API token details, see the [EODHD Financial APIs Documentation](https://eodhd.com/financial-apis/).
@@ -152,3 +179,7 @@ For full endpoint specifications, exchange codes, and API token details, see the
 ## License
 
 This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+
+---
+
+If eodhd saves you time, a star helps other Go developers find it.
