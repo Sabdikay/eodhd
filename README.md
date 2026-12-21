@@ -68,6 +68,7 @@ func main() {
 | `client.BulkEodService` | `GetBulkEod(ctx, exchange, format)` | Bulk end-of-day prices for an entire exchange |
 | `client.TickerService` | `GetTickers(ctx, exchangeCode, format)` | List of all tickers traded on an exchange |
 | `client.ExchangesService` | `GetExchanges(ctx)` | List of all supported financial exchanges |
+| `client.SearchService` | `Search(ctx, query, options)` | Find active instruments by ticker, company name, or ISIN |
 
 More runnable examples are available in [`cmd/examples/`](cmd/examples/).
 
