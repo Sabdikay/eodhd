@@ -68,6 +68,7 @@ func main() {
 | `client.BulkEodService` | `GetBulkEod(ctx, exchange, format)` | Bulk end-of-day prices for an entire exchange |
 | `client.TickerService` | `GetTickers(ctx, exchangeCode, format)` | List of all tickers traded on an exchange |
 | `client.ExchangesService` | `GetExchanges(ctx)` | List of all supported financial exchanges |
+| `client.SearchService` | `Search(ctx, query, options)` | Find active instruments by ticker, company name, or ISIN |
 
 More runnable examples are available in [`cmd/examples/`](cmd/examples/).
 
@@ -157,7 +158,7 @@ EODHD accepts the token only as the `api_token` query parameter, so every reques
 
 ## Status and roadmap
 
-The client covers four endpoints today: historical OHLCV, bulk end-of-day prices, tickers, and exchanges.
+The client covers five endpoints today: historical OHLCV, bulk end-of-day prices, tickers, exchanges, and ticker search.
 
 These endpoints are next:
 
