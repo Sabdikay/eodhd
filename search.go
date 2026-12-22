@@ -47,7 +47,6 @@ func NewSearchService(c RequestClient) *SearchService {
 
 // Search finds active instruments by ticker, company name, or ISIN.
 // Pass a raw query (not URL-escaped), and nil options to use server defaults.
-// Results are always requested as JSON.
 func (s *SearchService) Search(ctx context.Context, query string, options *SearchOptions) ([]*SearchResult, *Response, error) {
 	if strings.TrimSpace(query) == "" {
 		return nil, nil, fmt.Errorf("search query is required")
