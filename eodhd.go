@@ -90,6 +90,7 @@ type Client struct {
 	TickerService    *TickerService
 	BulkEodService   *BulkEodService
 	SearchService    *SearchService
+	SplitService     *SplitService
 }
 
 // NewClient creates a new EODHD API client with the given API token and optional configuration.
@@ -150,6 +151,7 @@ func NewClient(token string, options ...ClientOption) (*Client, error) {
 	client.TickerService = NewTickerService(client)
 	client.BulkEodService = NewBulkEodService(client)
 	client.SearchService = NewSearchService(client)
+	client.SplitService = NewSplitService(client)
 
 	err = client.applyOptions(options...)
 	if err != nil {

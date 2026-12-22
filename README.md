@@ -65,6 +65,7 @@ func main() {
 | Service | Method | Description |
 |---------|--------|-------------|
 | `client.OhlcvService` | `GetOhlcv(ctx, symbol, countryCode, format, from, to)` | Historical end-of-day OHLCV bars for a single ticker |
+| `client.SplitService` | `GetSplits(ctx, symbol, countryCode, format, from, to)` | Historical stock splits for a single ticker |
 | `client.BulkEodService` | `GetBulkEod(ctx, exchange, format)` | Bulk end-of-day prices for an entire exchange |
 | `client.TickerService` | `GetTickers(ctx, exchangeCode, format)` | List of all tickers traded on an exchange |
 | `client.ExchangesService` | `GetExchanges(ctx)` | List of all supported financial exchanges |
@@ -158,13 +159,13 @@ EODHD accepts the token only as the `api_token` query parameter, so every reques
 
 ## Status and roadmap
 
-The client covers five endpoints today: historical OHLCV, bulk end-of-day prices, tickers, exchanges, and ticker search.
+The client covers six endpoints today: historical OHLCV, stock splits, bulk end-of-day prices, tickers, exchanges, and ticker search.
 
 These endpoints are next:
 
 - Fundamentals ([#77](https://github.com/paulschick/eodhd/issues/77))
 - Intraday prices ([#75](https://github.com/paulschick/eodhd/issues/75))
-- Dividends ([#73](https://github.com/paulschick/eodhd/issues/73)) and splits ([#74](https://github.com/paulschick/eodhd/issues/74))
+- Dividends ([#73](https://github.com/paulschick/eodhd/issues/73))
 - Real-time prices ([#76](https://github.com/paulschick/eodhd/issues/76))
 
 If you need one of them, or one that is not listed, [open an issue](https://github.com/paulschick/eodhd/issues).
