@@ -158,7 +158,7 @@ EODHD accepts the token only as the `api_token` query parameter, so every reques
 
 ## Status and roadmap
 
-The client covers four endpoints today: historical OHLCV, bulk end-of-day prices, tickers, and exchanges.
+The client covers five endpoints today: historical OHLCV, bulk end-of-day prices, tickers, exchanges, and ticker search.
 
 These endpoints are next:
 

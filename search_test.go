@@ -1,3 +1,6 @@
+// Copyright (c) Paul Schick
+// SPDX-License-Identifier: MIT
+
 package eodhd
 
 import (
@@ -5,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -56,14 +60,42 @@ func TestSearchService_Search(t *testing.T) {
 			if resp == nil || len(results) != 1 || results[0] == nil {
 				t.Fatalf("unexpected results: %+v; response: %+v", results, resp)
 			}
+			isin := "US0378331005"
 			want := SearchResult{
 				Code: "AAPL", Exchange: "US", Name: "Apple Inc.", Type: "Common Stock", Country: "USA", Currency: "USD",
-				ISIN: "US0378331005", IsPrimary: true, PreviousClose: 326.57, PreviousCloseDate: "2026-09-10",
+				ISIN: &isin, IsPrimary: true, PreviousClose: 326.57, PreviousCloseDate: "2026-09-10",
 			}
-			if *results[0] != want {
+			if !reflect.DeepEqual(results[0], &want) {
 				t.Errorf("result = %+v, want %+v", *results[0], want)
 			}
 		})
+	}
+}
+
+func TestSearchService_SearchNullISIN(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"Code":"EXAMPLE","ISIN":null}]`))
+	}))
+	defer srv.Close()
+
+	c, err := NewClient("test-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.setBaseUrl(srv.URL + "/api/"); err != nil {
+		t.Fatal(err)
+	}
+
+	results, _, err := c.SearchService.Search(context.Background(), "EXAMPLE", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0] == nil {
+		t.Fatalf("unexpected results: %+v", results)
+	}
+	if results[0].ISIN != nil {
+		t.Errorf("ISIN = %q, want nil", *results[0].ISIN)
 	}
 }
 

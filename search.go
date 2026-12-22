@@ -29,7 +29,7 @@ type SearchResult struct {
 	Type              string  `json:"Type"`
 	Country           string  `json:"Country"`
 	Currency          string  `json:"Currency"`
-	ISIN              string  `json:"ISIN"`
+	ISIN              *string `json:"ISIN"` // Nil when the API does not supply an ISIN.
 	IsPrimary         bool    `json:"isPrimary"`
 	PreviousClose     float64 `json:"previousClose"`
 	PreviousCloseDate string  `json:"previousCloseDate"`
