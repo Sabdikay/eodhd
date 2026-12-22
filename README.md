@@ -162,10 +162,10 @@ The client covers five endpoints today: historical OHLCV, bulk end-of-day prices
 
 These endpoints are next:
 
-- Fundamentals
-- Intraday prices
-- Dividends and splits
-- Real-time prices
+- Fundamentals ([#77](https://github.com/paulschick/eodhd/issues/77))
+- Intraday prices ([#75](https://github.com/paulschick/eodhd/issues/75))
+- Dividends ([#73](https://github.com/paulschick/eodhd/issues/73)) and splits ([#74](https://github.com/paulschick/eodhd/issues/74))
+- Real-time prices ([#76](https://github.com/paulschick/eodhd/issues/76))
 
 If you need one of them, or one that is not listed, [open an issue](https://github.com/paulschick/eodhd/issues).
 
