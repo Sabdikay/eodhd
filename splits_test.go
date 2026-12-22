@@ -1,6 +1,9 @@
 package eodhd
 
 import (
+	"context"
+	"encoding/csv"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -87,6 +90,57 @@ func TestSplitService_ValidationAndAPIError(t *testing.T) {
 	var apiErr *APIError
 	if data != nil || resp == nil || !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusNotFound {
 		t.Fatalf("expected API error and response, got %v, %v, %v", data, resp, err)
+	}
+}
+
+func TestSplitService_GetSplits_MalformedResponse(t *testing.T) {
+	var syntaxErr *json.SyntaxError
+	var parseErr *csv.ParseError
+	for _, tc := range []struct {
+		name, body, prefix string
+		format             *RequestFormat
+		target             any
+	}{
+		{"json", `[{"date":"2024-06-10",`, "eodhd: decode json response:", GetFormatJson(), &syntaxErr},
+		{"csv", "Date,Stock Splits\n2024-06-10,\"10/1\n", "eodhd: decode csv response:", GetFormatCsv(), &parseErr},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client, _ := newErrorPathClient(t, func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = io.WriteString(w, tc.body)
+			})
+			data, resp, err := client.SplitService.GetSplits(t.Context(), "AAPL", nil, tc.format, nil, nil)
+			if err == nil || !strings.HasPrefix(err.Error(), tc.prefix) || !errors.As(err, tc.target) {
+				t.Errorf("error = %v, want a wrapped %T starting with %q", err, tc.target, tc.prefix)
+			}
+			if resp == nil || resp.StatusCode != http.StatusOK {
+				t.Errorf("response = %v, want status 200", resp)
+			}
+			if data != nil {
+				t.Errorf("data = %v, want nil", data)
+			}
+		})
+	}
+}
+
+func TestSplitService_GetSplits_CancelledInFlight(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	client, requests := newErrorPathClient(t, func(_ http.ResponseWriter, r *http.Request) {
+		cancel()
+		select {
+		case <-r.Context().Done():
+		case <-time.After(2 * time.Second):
+		}
+	})
+	data, resp, err := client.SplitService.GetSplits(ctx, "AAPL", nil, nil, nil, nil)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("error = %v, want context.Canceled", err)
+	}
+	if data != nil || resp != nil {
+		t.Errorf("data = %v, response = %v, want nil and nil", data, resp)
+	}
+	if got := requests.Load(); got != 1 {
+		t.Errorf("server received %d requests, want 1", got)
 	}
 }
 
