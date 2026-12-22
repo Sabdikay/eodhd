@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -55,43 +54,11 @@ func NewSplitService(c RequestClient) *SplitService {
 // dates. A nil countryCode selects US, and a nil format selects CSV.
 // Pass raw symbol and countryCode values; they are escaped for the request.
 func (s *SplitService) GetSplits(ctx context.Context, symbol string, countryCode *string, format *RequestFormat, from, to *time.Time) ([]*Split, *Response, error) {
-	if strings.TrimSpace(symbol) == "" {
-		return nil, nil, fmt.Errorf("symbol is required")
-	}
-	country := defaultCountryCode
-	if countryCode != nil {
-		country = *countryCode
-		if strings.TrimSpace(country) == "" {
-			return nil, nil, fmt.Errorf("country code must not be blank")
-		}
-	}
-	segment, err := escapePathSegment(symbol + "." + country)
-	if err != nil {
-		return nil, nil, err
-	}
-	u := s.c.GetBaseUrl().JoinPath("splits", segment)
-	q := url.Values{}
-	q.Set("api_token", s.c.GetApiToken())
 	if format == nil {
 		format = GetFormatCsv()
 	}
-	q.Set("fmt", string(*format))
-	if from != nil {
-		q.Set("from", from.Format(urlDateFormat))
-	}
-	if to != nil {
-		q.Set("to", to.Format(urlDateFormat))
-	}
-	if from != nil && to != nil && q.Get("from") > q.Get("to") {
-		return nil, nil, fmt.Errorf("from date must not be after to date")
-	}
-	u.RawQuery = q.Encode()
-	req, err := s.c.NewGetRequest(ctx, u.String(), nil)
-	if err != nil {
-		return nil, nil, err
-	}
 	var data []*Split
-	resp, err := s.c.Do(req, &data)
+	resp, err := getCorporateActions(ctx, s.c, "splits", symbol, countryCode, *format, from, to, &data)
 	if err != nil {
 		return nil, resp, err
 	}
