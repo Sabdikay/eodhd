@@ -98,11 +98,18 @@ func TestSplit_Ratio(t *testing.T) {
 	}
 	for _, text := range []string{"", "3", "/2", "3/", "a/2", "1/b", "1/2/3", "1/0", "NaN/1", "1/Inf", "1/-2",
 		"0x1p2/1", "1_000/1", "1e2/1", "1/1e2", "1/+2", "1./2", ".1/2", "1/2.3.4", "1/ 2", "0/2",
-		// An operand, or only the result of the division, may exceed float64's range.
-		strings.Repeat("9", 310) + "/1", strings.Repeat("9", 308) + "/0.01", "0." + strings.Repeat("0", 199) + "1/" + strings.Repeat("9", 200),
 	} {
 		if _, err := (&Split{Split: text}).Ratio(); err == nil {
 			t.Errorf("Ratio(%q) should fail", text)
+		}
+	}
+	for name, text := range map[string]string{
+		"operand overflow": strings.Repeat("9", 310) + "/1",
+		"ratio overflow":   strings.Repeat("9", 308) + "/0.01",
+		"ratio underflow":  "0." + strings.Repeat("0", 199) + "1/" + strings.Repeat("9", 200),
+	} {
+		if _, err := (&Split{Split: text}).Ratio(); err == nil {
+			t.Errorf("%s: Ratio(%q) should fail", name, text)
 		}
 	}
 }

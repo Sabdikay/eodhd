@@ -21,15 +21,14 @@ type Split struct {
 	Split string `json:"split" csv:"Stock Splits"`
 }
 
-// EODHD uses decimal share counts, not the wider syntax accepted by ParseFloat.
-var splitShareCount = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?$`)
+var unsignedDecimal = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?$`)
 
 // Ratio returns the number of new shares per old share. A reverse split
 // returns a value below one. Both share counts must be positive decimals (for example,
 // "3/2" or "1.000000/8.000000") with a representable positive ratio.
 func (s *Split) Ratio() (float64, error) {
 	newText, oldText, ok := strings.Cut(s.Split, "/")
-	if ok && splitShareCount.MatchString(newText) && splitShareCount.MatchString(oldText) {
+	if ok && unsignedDecimal.MatchString(newText) && unsignedDecimal.MatchString(oldText) {
 		newShares, errNew := strconv.ParseFloat(newText, 64)
 		oldShares, errOld := strconv.ParseFloat(oldText, 64)
 		if errNew == nil && errOld == nil && newShares > 0 && oldShares > 0 {
