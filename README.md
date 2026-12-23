@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Go Reference](https://pkg.go.dev/badge/github.com/paulschick/eodhd.svg)](https://pkg.go.dev/github.com/paulschick/eodhd)
 
-Go API wrapper for the [EODHD (End of Day Historical Data)](https://eodhd.com/financial-apis/) financial API, with built-in rate limiting, automatic retries, and support for both CSV and JSON response formats.
+Go API wrapper for the [EODHD (End of Day Historical Data)](https://eodhd.com/financial-apis/) financial API, with built-in rate limiting, automatic retries, and support for both CSV and JSON response formats. It also includes a [command](#command-line-download-price-history) that downloads price history to CSV files.
 
 ## Why this client
 
@@ -156,6 +156,111 @@ log.Printf("Fetched %d exchanges", len(exchanges))
 ### API Token
 
 EODHD accepts the token only as the `api_token` query parameter, so every request URL carries it over HTTPS. The client masks it as `api_token=REDACTED` everywhere it hands a URL back to you: in errors that include the request URL, such as connection failures, and in `resp.Request.URL`. When the client follows a redirect, it does not send the earlier URL to the new address. If you build requests yourself with `NewGetRequest` or `Do`, or log URLs in your own transport, redact the token there too.
+
+## Command line: download price history
+
+The `eodhd` command downloads years of daily prices for a list of tickers to CSV files, with no Go code to write. It needs v0.4.0 or later.
+
+### Install the command
+
+With Go:
+
+```bash
+go install github.com/paulschick/eodhd/cmd/eodhd@latest
+```
+
+This puts `eodhd` in `$(go env GOPATH)/bin`. If your shell does not find it, add that directory to your `PATH`.
+
+Without Go, download an archive from a terminal. The macOS binary is not signed, so macOS may block it if you download it in a browser. These commands also check the archive against the release's `checksums.txt`.
+
+On macOS or Linux, this installs to `~/.local/bin`:
+
+```bash
+(
+  set -eu
+  tmp=$(mktemp -d)
+  cd "$tmp"
+  os=$(uname -s | tr '[:upper:]' '[:lower:]')
+  arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+  file="eodhd_${os}_${arch}.tar.gz"
+  url=https://github.com/paulschick/eodhd/releases/latest/download
+  curl -fsSLO "$url/$file"
+  curl -fsSLO "$url/checksums.txt"
+  grep " $file\$" checksums.txt > wanted.txt
+  if command -v shasum > /dev/null; then shasum -a 256 -c wanted.txt; else sha256sum -c wanted.txt; fi
+  tar -xzf "$file" eodhd
+  mkdir -p "$HOME/.local/bin"
+  mv eodhd "$HOME/.local/bin/"
+  "$HOME/.local/bin/eodhd" version
+)
+```
+
+On Windows, in PowerShell, this installs to `%LOCALAPPDATA%\Programs\eodhd`:
+
+```powershell
+& {
+  $ErrorActionPreference = 'Stop'
+  $ProgressPreference = 'SilentlyContinue'
+  $file = 'eodhd_windows_amd64.zip'
+  $url = 'https://github.com/paulschick/eodhd/releases/latest/download'
+  $tmp = Join-Path $env:TEMP "eodhd-$(Get-Random)"
+  $dir = Join-Path $env:LOCALAPPDATA 'Programs\eodhd'
+  New-Item -ItemType Directory -Force $tmp, $dir | Out-Null
+  Invoke-WebRequest -UseBasicParsing "$url/$file" -OutFile "$tmp\$file"
+  Invoke-WebRequest -UseBasicParsing "$url/checksums.txt" -OutFile "$tmp\checksums.txt"
+  $wanted = ((Select-String -Path "$tmp\checksums.txt" -SimpleMatch $file).Line -split ' ')[0]
+  $actual = (Get-FileHash -Algorithm SHA256 "$tmp\$file").Hash
+  if ($actual -ne $wanted) { throw "checksum mismatch for $file" }
+  Expand-Archive -Force "$tmp\$file" $dir
+  & "$dir\eodhd.exe" version
+}
+```
+
+Add the install directory to your `PATH` if it is not there yet.
+
+### Download prices
+
+EODHD's public `demo` token works for a few tickers, including these three. For others, use [your own token](https://eodhd.com/).
+
+```bash
+export EODHD_API_TOKEN=demo
+eodhd history -dir ./data/quickstart -from 2020-01-01 AAPL.US AMZN.US TSLA.US
+```
+
+In PowerShell, set the token with `$env:EODHD_API_TOKEN = 'demo'`.
+
+`-from` is required for a new dataset. `-to` defaults to yesterday (UTC), which is also the latest day allowed. Flags come before the tickers. For a long list, write `tickers.txt` yourself and name no tickers in the command.
+
+Each ticker costs one API call, and tickers download one at a time. The command writes these files:
+
+| File | Content |
+|------|---------|
+| `tickers.txt` | The ticker list, one `CODE.EXCHANGE` per line. Edit it to add or remove tickers |
+| `csv/AAPL.US.csv` | One file per ticker: `ticker,date,open,high,low,close,adjusted_close,volume` |
+| `manifest.json` | The dates of the dataset and the result for each ticker |
+| `.gitignore` | Keeps the data out of git. Not written if the directory already held files other than `tickers.txt` |
+
+`open`, `high`, `low` and `close` are raw prices. `adjusted_close` reflects splits and dividends, and `volume` reflects splits. Missing days inside a series are not detected.
+
+Progress goes to stderr. A JSON summary goes to stdout, with the paths, the counts, the reasons for failures with up to five tickers each, and what to do next. Scripts can act on the exit code:
+
+| Code | Meaning | Summary |
+|------|---------|---------|
+| 0 | Every listed ticker was downloaded | yes |
+| 1 | The run stopped early; `stop_reason` in the summary says why | yes |
+| 2 | Wrong flags, dates or tickers, or no tickers | no |
+| 3 | The run finished, but some tickers failed | yes |
+| 4 | The run could not start: no token, or an unreadable `manifest.json` | no |
+
+### Resume or refresh
+
+To resume after an interruption, or to retry failed tickers, run the same command again. It skips the tickers it already has and keeps the dataset's dates.
+
+For newer prices, start a new directory: copy `tickers.txt` there and run the command with `-from`. Nothing is appended to an existing dataset, because a split or dividend also changes the earlier adjusted prices.
+
+### Use it from a coding agent
+
+[`skills/eodhd-history`](skills/eodhd-history/SKILL.md) teaches a coding agent to install and use the command. Copy that folder to your agent's skills folder, such as `~/.claude/skills/` for Claude Code.
 
 ## Status and roadmap
 
