@@ -110,6 +110,36 @@ func TestRun_RecordsEachKindOfFailureAndGoesOn(t *testing.T) {
 }
 
 // One bad row rejects the ticker, because the client reports no error for it.
+// On the free plan, a warning can come after the last bar as a row of its own,
+// or inside the last bar.
+func TestRun_AWarningAtTheEndIsNotBadData(t *testing.T) {
+	t.Parallel()
+	const warning = `"warning":"Data is limited by one year as you have free subscription"`
+	cases := map[string]struct {
+		body, status string
+		rows         int
+	}{
+		"in a row of its own": {`[` + bar("2020-02-03") + `,` + bar("2020-02-04") + `,{` + warning + `}]`, "ok", 2},
+		"in the last bar":     {`[{"date":"2020-02-03","close":1,"adjusted_close":1,` + warning + `}]`, "ok", 1},
+		"without any bar":     {`[{` + warning + `}]`, "empty", 0},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			api := newFakeAPI(t)
+			d, _ := newDownloader(t, api, testNow)
+			api.reply = replies(map[string]func(http.ResponseWriter){"A.US": text(tc.body)})
+			dir := filepath.Join(t.TempDir(), "data")
+
+			summary := mustRun(t, d, Request{Dir: dir, From: ptr("2020-02-03"), To: ptr("2020-02-28"), Tickers: []string{"A.US"}})
+
+			if got := readManifest(t, dir).Tickers["A.US"].Status; got != tc.status || summary.Rows != tc.rows {
+				t.Errorf("status = %q with %d rows, want %q with %d", got, summary.Rows, tc.status, tc.rows)
+			}
+		})
+	}
+}
+
 func TestRun_RejectsBadData(t *testing.T) {
 	t.Parallel()
 	const first, last = "2020-02-03", "2020-02-28"
@@ -134,6 +164,7 @@ func TestRun_RejectsBadData(t *testing.T) {
 		"HTML page":              `<html>` + testToken,
 		"JSON that ends early":   `[` + bar(first),
 		"empty body":             ``,
+		"row without data":       `[` + bar(first) + `,{"warning":"x"},` + bar(last) + `]`,
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {

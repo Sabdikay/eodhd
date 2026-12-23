@@ -60,6 +60,10 @@ func classifyStatusCode(code int) result {
 // checkBars rejects all the bars if one of them is wrong. The client decodes a
 // null row as a nil bar and a null price as 0, and reports no error for either.
 func (r *run) checkBars(bars []*eodhd.Ohlcv) result {
+	// On the free plan, the last row can hold a warning and nothing else.
+	if n := len(bars); n > 0 && bars[n-1] != nil && *bars[n-1] == (eodhd.Ohlcv{}) {
+		bars = bars[:n-1]
+	}
 	if len(bars) == 0 {
 		return result{status: StatusEmpty}
 	}
