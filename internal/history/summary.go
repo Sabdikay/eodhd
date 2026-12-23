@@ -174,7 +174,7 @@ func failures(byStatus map[TickerStatus][]string) []Failure {
 var stopAdvice = map[StopReason]string{
 	StopBadKey:       "The API refused the token. Set EODHD_API_TOKEN to a valid token, then run the command again to continue.",
 	StopQuotaSpent:   "The API plan has no calls left. Wait until the quota resets or raise it, then run the command again to continue.",
-	StopUpstreamDown: "The last " + strconv.Itoa(maxFaultsInARow) + " tickers all failed in the network or the API. Check the connection, wait a few minutes, then run the command again to continue. If the same tickers fail every time, move them to the end of tickers.txt or remove them.",
+	StopUpstreamDown: "The last " + strconv.Itoa(maxFaultsInARow) + " tickers all failed in the network or the API. Check the connection, wait a few minutes, then run the command again to continue. If the same tickers fail every time, remove them from tickers.txt.",
 	StopDiskError:    "A file could not be written. The message on stderr names the file and the reason. Free some space or correct the permissions, then run the command again to continue.",
 	StopCancelled:    "The run was cancelled. Run the command again to continue.",
 }

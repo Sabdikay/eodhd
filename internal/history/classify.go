@@ -77,6 +77,12 @@ func (r *run) checkBars(bars []*eodhd.Ohlcv) result {
 	return result{status: StatusOK, bars: bars}
 }
 
+// isFailure reports whether the status is a kind of failure. A ticker without a
+// manifest entry has none.
+func (s TickerStatus) isFailure() bool {
+	return s != "" && s != StatusOK && s != StatusNotAttempted
+}
+
 // upstreamFault reports whether a failure may be the fault of the network or
 // the API, and not of the ticker.
 func (s TickerStatus) upstreamFault() bool {

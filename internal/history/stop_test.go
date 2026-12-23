@@ -154,9 +154,8 @@ func TestRun_NineFailuresInARowDoNotStopIt(t *testing.T) {
 	}
 }
 
-// Ten tickers that fail on every run would keep all later ones from their turn.
-// The summary has to say how the user gets past them.
-func TestRun_TickersThatKeepFailingCanBeMovedOutOfTheWay(t *testing.T) {
+// Otherwise ten tickers that fail on every run would keep all others from their turn.
+func TestRun_TickersThatFailedBeforeComeLast(t *testing.T) {
 	t.Parallel()
 	api := newFakeAPI(t)
 	d, _ := newDownloader(t, api, testNow)
@@ -168,18 +167,19 @@ func TestRun_TickersThatKeepFailingCanBeMovedOutOfTheWay(t *testing.T) {
 		byTicker[ticker] = status(503)
 	}
 	api.reply = replies(byTicker)
-	dir := newDataset(t, d, append(failing, "NEW.US")...)
-
-	stuck := mustRun(t, d, Request{Dir: dir})
-	if stuck.StopReason != "upstream_down" || stuck.Tickers.NotAttempted != 1 {
-		t.Fatalf("stop_reason = %q, tickers = %+v; want upstream_down before NEW.US", stuck.StopReason, stuck.Tickers)
+	dir := newDataset(t, d, append(failing, "NEW1.US", "NEW2.US")...)
+	if first := readManifest(t, dir); first.StopReason != "upstream_down" || first.Tickers["NEW1.US"].Status != "not_attempted" {
+		t.Fatalf("manifest = %+v, want a stop before NEW1.US", first)
 	}
-	if want := "to the end of tickers.txt"; !strings.Contains(stuck.Next, want) {
-		t.Errorf("next = %q, want it to contain %q", stuck.Next, want)
-	}
+	api.requested()
 
-	writeText(t, "NEW.US\n"+strings.Join(failing, "\n")+"\n", dir, "tickers.txt")
-	if got := mustRun(t, d, Request{Dir: dir}).Tickers; got.OK != 1 || got.Failed != 10 {
-		t.Errorf("tickers = %+v, want NEW.US to be ok", got)
+	summary := mustRun(t, d, Request{Dir: dir})
+
+	want := append([]string{"NEW1.US", "NEW2.US"}, failing...)
+	if got := slices.Compact(api.requested()); !slices.Equal(got, want) {
+		t.Errorf("requested %v, want %v", got, want)
+	}
+	if want := (TickerCounts{Total: 12, OK: 2, Failed: 10}); summary.Tickers != want {
+		t.Errorf("tickers = %+v, want %+v", summary.Tickers, want)
 	}
 }

@@ -88,7 +88,10 @@ type run struct {
 	gitignoreDue bool
 	ownDir       bool // the directory holds nothing of the user's except, at most, a ticker list
 	list         tickerList
-	pending      []string // the listed tickers to download, in list order
+	// pending holds the listed tickers to download, in list order, except that
+	// those that failed in the last run come last. Tickers that fail every time
+	// could otherwise stop each run before it reaches the others.
+	pending []string
 }
 
 func (r *run) close() {
@@ -127,11 +130,17 @@ func (r *run) prepare(req Request) error {
 	if r.list, err = newTickerList(content, req.Tickers); err != nil {
 		return err
 	}
+	var failedBefore []string
 	for _, ticker := range r.list.tickers {
-		if !r.has(ticker) {
+		switch {
+		case r.has(ticker):
+		case r.manifest.Tickers[ticker].Status.isFailure():
+			failedBefore = append(failedBefore, ticker)
+		default:
 			r.pending = append(r.pending, ticker)
 		}
 	}
+	r.pending = append(r.pending, failedBefore...)
 	if len(r.pending) > 0 && r.client == nil {
 		return startErrorf("no API token: set the EODHD_API_TOKEN environment variable")
 	}

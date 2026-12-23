@@ -30,7 +30,7 @@ description: Downloads years of daily (end-of-day) prices for one or many ticker
    Tickers download one at a time. For more than about 100, use a background task or a long timeout. The log gets a progress line at most every 10 seconds. Keep both output files outside `DIR`, or a new dataset gets no `.gitignore`.
 5. Act on the exit code, then on `failures` and `next` in the summary. You are done when the exit code is 0, or when the user knows which tickers are missing and why.
 
-**To resume, run the same command again**, whatever ended the last run: a timeout, a kill or an exit code. It skips the tickers it already has. Run one command per `DIR` at a time.
+**To resume, run the same command again**, whatever ended the last run: a timeout, a kill or an exit code. It skips the tickers it already has, and tries the ones that failed last. Run one command per `DIR` at a time.
 
 ## Exit codes
 
@@ -48,7 +48,7 @@ The summary is on stdout for 0, 1 and 3. For 2 and 4, read the message on stderr
 |---|---|
 | `bad_key` | The API refused the token. The user has to correct it |
 | `quota_spent` | No API calls are left. Wait for the quota to reset, or the user raises it |
-| `upstream_down` | 10 tickers in a row failed in the network or the API. Check the connection and wait a few minutes. If the same tickers fail every time, move them to the end of `tickers.txt`, or remove them |
+| `upstream_down` | 10 tickers in a row failed in the network or the API. Check the connection and wait a few minutes. If the same tickers fail every time, remove them from `tickers.txt` |
 | `disk_error` | A file could not be written. Check free space and permissions, and on Windows whether a program has the file open |
 | `cancelled` | The run was interrupted. Continue if the user still wants the data |
 
