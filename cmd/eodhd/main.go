@@ -19,8 +19,10 @@ import (
 
 // Exit codes. Callers act on them, so a code never changes its meaning.
 const (
-	exitOK    = 0
-	exitUsage = 2
+	exitOK         = 0
+	exitFailed     = 1
+	exitUsage      = 2
+	exitNotStarted = 4
 )
 
 const usage = `usage:
@@ -39,6 +41,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	switch args[0] {
+	case "history":
+		return runHistory(ctx, args[1:], stdout, stderr)
 	case "version":
 		return runVersion(args[1:], stdout, stderr)
 	case "help", "-h", "-help", "--help":
