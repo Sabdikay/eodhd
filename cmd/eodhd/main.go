@@ -13,6 +13,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"runtime/debug"
 )
@@ -32,6 +33,9 @@ const usage = `usage:
 `
 
 func main() {
+	// net/http logs unexpected bytes from a server, and those can hold the
+	// token. The command itself does not use this logger.
+	log.SetOutput(io.Discard)
 	os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
 }
 

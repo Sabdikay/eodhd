@@ -224,3 +224,33 @@ func TestBinary_DownloadsADataset(t *testing.T) {
 		t.Errorf("exit code for another -from = %d, want 2", got)
 	}
 }
+
+// If a server sends more than it announced, net/http writes the rest to the
+// standard logger, which means to stderr.
+func TestBinary_DoesNotLogWhatTheServerSends(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, _, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		_, _ = fmt.Fprintf(conn, "HTTP/1.1 404 Not Found\r\nContent-Length: 2\r\n\r\nno and more: %s", r.URL)
+		time.Sleep(50 * time.Millisecond)
+	}))
+	defer srv.Close()
+	bin := buildBinary(t, "-ldflags", "-X main.apiBaseURL="+srv.URL+"/api")
+	t.Setenv("EODHD_API_TOKEN", testToken)
+
+	var stderr strings.Builder
+	cmd := exec.Command(bin, "history", "-dir", filepath.Join(t.TempDir(), "data"), "-from", "2020-01-01", "AAPL.US", "MSFT.US")
+	cmd.Stderr = &stderr
+	out, _ := cmd.Output()
+
+	if got := cmd.ProcessState.ExitCode(); got != 3 {
+		t.Errorf("exit code = %d, want 3", got)
+	}
+	if output := string(out) + stderr.String(); strings.Contains(output, testToken) {
+		t.Errorf("the token leaked: %s", output)
+	}
+}
