@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -112,22 +111,19 @@ func TestRun_NamesUpToFiveBadLines(t *testing.T) {
 	}
 }
 
-// Windows opens a device, not a file, for a name such as CON.US.csv.
+// Before Windows 11, a name such as CON.US.csv opens a device and not a file.
+// Later versions, like every other system, treat it as an ordinary file.
 func TestRun_RejectsDeviceNamesWhereTheyAreNotFiles(t *testing.T) {
-	devices := []string{"CON.US", "NUL.US", "COM1.US"}
-	if runtime.GOOS == "windows" {
-		for _, device := range devices {
+	for _, device := range []string{"CON.US", "NUL.US", "COM1.US"} {
+		if !filepath.IsLocal(device + ".csv") {
 			if message := refusedTickers(t, device); !strings.Contains(message, device) {
 				t.Errorf("message = %q, want it to name %s", message, device)
 			}
+			continue
 		}
-		return
-	}
-	api := newFakeAPI(t)
-	d, _ := newDownloader(t, api, testNow)
-	dir := t.TempDir()
-	mustRun(t, d, Request{Dir: dir, From: ptr("2020-01-01"), Tickers: devices})
-	for _, device := range devices {
+		d, _ := newDownloader(t, newFakeAPI(t), testNow)
+		dir := t.TempDir()
+		mustRun(t, d, Request{Dir: dir, From: ptr("2020-01-01"), Tickers: []string{device}})
 		readText(t, filepath.Join(dir, "csv", device+".csv"))
 	}
 }
