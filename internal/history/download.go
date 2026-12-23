@@ -15,7 +15,11 @@ import (
 	"github.com/paulschick/eodhd"
 )
 
-const csvHeader = "ticker,date,open,high,low,close,adjusted_close,volume\n"
+const (
+	csvHeader = "ticker,date,open,high,low,close,adjusted_close,volume\n"
+	// progressInterval is the shortest time between two progress lines.
+	progressInterval = 10 * time.Second
+)
 
 // begin makes the first writes of the run. Afterwards the manifest says that
 // the run is unfinished, which stays true if the process is killed.
@@ -67,7 +71,8 @@ func (r *run) createDir() error {
 
 // download fetches the pending tickers one at a time.
 func (r *run) download(ctx context.Context) error {
-	for _, ticker := range r.pending {
+	reported := r.now()
+	for i, ticker := range r.pending {
 		bars, err := r.fetch(ctx, ticker)
 		if status := classify(bars, err); status != StatusOK {
 			// The client's error is not shown: it can hold the reply, and a
@@ -81,6 +86,11 @@ func (r *run) download(ctx context.Context) error {
 		r.manifest.Tickers[ticker] = entry
 		if err := r.manifest.save(r.root); err != nil {
 			return err
+		}
+		if now := r.now(); now.Sub(reported) >= progressInterval {
+			reported = now
+			total := len(r.list.tickers)
+			_, _ = fmt.Fprintf(r.log, "%d of %d tickers done\n", total-len(r.pending)+i+1, total)
 		}
 	}
 	return nil
