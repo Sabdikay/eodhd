@@ -177,20 +177,18 @@ On macOS or Linux, this installs to `~/.local/bin`:
 
 ```bash
 (
-  set -eu
-  tmp=$(mktemp -d)
-  cd "$tmp"
-  os=$(uname -s | tr '[:upper:]' '[:lower:]')
-  arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
-  file="eodhd_${os}_${arch}.tar.gz"
-  url=https://github.com/paulschick/eodhd/releases/latest/download
-  curl -fsSLO "$url/$file"
-  curl -fsSLO "$url/checksums.txt"
-  grep " $file\$" checksums.txt > wanted.txt
-  if command -v shasum > /dev/null; then shasum -a 256 -c wanted.txt; else sha256sum -c wanted.txt; fi
-  tar -xzf "$file" eodhd
-  mkdir -p "$HOME/.local/bin"
-  mv eodhd "$HOME/.local/bin/"
+  tmp=$(mktemp -d) && cd "$tmp" &&
+  os=$(uname -s | tr '[:upper:]' '[:lower:]') &&
+  arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/') &&
+  file="eodhd_${os}_${arch}.tar.gz" &&
+  url=https://github.com/paulschick/eodhd/releases/latest/download &&
+  curl -fsSLO "$url/$file" &&
+  curl -fsSLO "$url/checksums.txt" &&
+  grep " $file\$" checksums.txt > wanted.txt &&
+  if command -v shasum > /dev/null; then shasum -a 256 -c wanted.txt; else sha256sum -c wanted.txt; fi &&
+  tar -xzf "$file" eodhd &&
+  mkdir -p "$HOME/.local/bin" &&
+  mv eodhd "$HOME/.local/bin/" &&
   "$HOME/.local/bin/eodhd" version
 )
 ```
