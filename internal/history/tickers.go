@@ -12,27 +12,20 @@ import (
 	"strings"
 )
 
-// tickerPattern decides which tickers may become part of a file name.
 var tickerPattern = regexp.MustCompile(`^[A-Z0-9][A-Z0-9&_-]{0,31}\.[A-Z0-9]{1,12}$`)
 
 const (
-	byteOrderMark = "\uFEFF"
-	// maxBadTickers is how many bad lines one error message names.
-	maxBadTickers = 5
-	// maxQuotedRunes keeps a bad line short, because the list can be any file.
+	byteOrderMark  = "\uFEFF"
+	maxBadTickers  = 5
 	maxQuotedRunes = 60
 )
 
-// tickerList is the content of a ticker list file after the caller's own
-// tickers were added to it.
 type tickerList struct {
-	tickers []string // normalized, without duplicates, in file order
-	content []byte   // what the file has to hold
-	changed bool     // content differs from the file
+	tickers []string
+	content []byte
+	changed bool
 }
 
-// newTickerList reads content, the current ticker list file, and appends the
-// tickers in extra that it does not list yet. Existing bytes are never changed.
 func newTickerList(content []byte, extra []string) (tickerList, error) {
 	if isUTF16(content) {
 		return tickerList{}, inputErrorf("%s is saved as UTF-16; save it as UTF-8, such as with Set-Content -Encoding utf8 in PowerShell", tickersFile)

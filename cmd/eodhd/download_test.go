@@ -18,18 +18,14 @@ import (
 	"time"
 )
 
-// price is a made-up price that no output may contain.
 const price = "8642.13579"
 
-// oneRow is a valid reply that carries the token wherever a server could echo it.
-func oneRow(w http.ResponseWriter, r *http.Request) {
+func oneRowEchoingToken(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Echo", r.URL.String())
 	_, _ = fmt.Fprintf(w, `[{"date":"2020-01-02","open":%[1]s,"high":%[1]s,"low":%[1]s,"close":%[1]s,"adjusted_close":%[1]s,"volume":1,"url":%[2]q}]`,
 		price, r.URL.String())
 }
 
-// wantNoSecrets checks the output and every file below dir for the token, and
-// the output for prices.
 func wantNoSecrets(t *testing.T, got result, dir string) {
 	t.Helper()
 	for _, secret := range []string{testToken, price} {
@@ -51,7 +47,7 @@ func TestHistory_PrintsOneJSONObjectForACompleteDataset(t *testing.T) {
 		if got := r.URL.Query().Get("api_token"); got != testToken {
 			t.Errorf("api_token = %q", got)
 		}
-		oneRow(w, r)
+		oneRowEchoingToken(w, r)
 	})
 	dir := filepath.Join(t.TempDir(), "data")
 
@@ -86,7 +82,6 @@ func TestHistory_PrintsOneJSONObjectForACompleteDataset(t *testing.T) {
 	}
 }
 
-// summaryOf reads the part of the summary that every caller acts on.
 func summaryOf(t *testing.T, got result) (status, stopReason string, failures map[string]int) {
 	t.Helper()
 	var summary struct {
@@ -107,7 +102,6 @@ func summaryOf(t *testing.T, got result) (status, stopReason string, failures ma
 	return summary.Status, summary.StopReason, failures
 }
 
-// Each reply repeats the token, as a server that echoes the request would.
 func TestHistory_FailedTickersGiveExitCode3(t *testing.T) {
 	replies := map[string]http.HandlerFunc{
 		"STATUS.US": func(w http.ResponseWriter, r *http.Request) { http.Error(w, r.URL.String(), http.StatusForbidden) },
@@ -116,7 +110,7 @@ func TestHistory_FailedTickersGiveExitCode3(t *testing.T) {
 		"DATE.US": func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = fmt.Fprintf(w, `[{"date":%q,"close":1,"adjusted_close":1}]`, testToken)
 		},
-		"GOOD.US": oneRow,
+		"GOOD.US": oneRowEchoingToken,
 	}
 	serve(t, func(w http.ResponseWriter, r *http.Request) { replies[path.Base(r.URL.Path)](w, r) })
 	dir := filepath.Join(t.TempDir(), "data")
@@ -150,11 +144,11 @@ func TestHistory_AStoppedRunGivesExitCode1(t *testing.T) {
 	}
 }
 
-// A directory where a file has to go makes the write fail on every system.
 func TestHistory_ADiskErrorGivesExitCode1AndTheSummary(t *testing.T) {
-	serve(t, oneRow)
+	serve(t, oneRowEchoingToken)
 	dir := filepath.Join(t.TempDir(), "data")
-	writeFiles(t, dir, map[string]string{"csv/AAPL.US.csv/x": ""})
+	directoryInPlaceOfCSV := map[string]string{"csv/AAPL.US.csv/x": ""}
+	writeFiles(t, dir, directoryInPlaceOfCSV)
 
 	got := runCommand(t, "history", "-dir", dir, "-from", "2020-01-01", "AAPL.US")
 
@@ -168,8 +162,6 @@ func TestHistory_ADiskErrorGivesExitCode1AndTheSummary(t *testing.T) {
 	wantNoSecrets(t, got, dir)
 }
 
-// This is the one test that waits as long as a user does. The client's error
-// for the failed redirect names a URL with the token in its path.
 func TestHistory_RetriesANetworkFailureAfterOneAndThreeSeconds(t *testing.T) {
 	var arrived []time.Time
 	serve(t, func(w http.ResponseWriter, r *http.Request) {
@@ -196,8 +188,6 @@ func TestHistory_RetriesANetworkFailureAfterOneAndThreeSeconds(t *testing.T) {
 	wantNoSecrets(t, got, dir)
 }
 
-// The client offers no way to read its timeout back, and waiting for it would
-// take 30 seconds.
 func TestNewClient_LimitsEachAttemptToThirtySeconds(t *testing.T) {
 	client, err := newClient(testToken)
 	if err != nil {
@@ -209,12 +199,10 @@ func TestNewClient_LimitsEachAttemptToThirtySeconds(t *testing.T) {
 	}
 }
 
-// Runs the compiled command, so that main itself and the way test builds set
-// the API address are covered.
 func TestBinary_DownloadsADataset(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(oneRow))
+	srv := httptest.NewServer(http.HandlerFunc(oneRowEchoingToken))
 	defer srv.Close()
-	bin := buildBinary(t, "-ldflags", "-X main.apiBaseURL="+srv.URL+"/api")
+	bin := buildBinary(t, "-ldflags", "-X main.testAPIBaseURL="+srv.URL+"/api")
 	t.Setenv("EODHD_API_TOKEN", testToken)
 	parent := t.TempDir()
 
@@ -257,7 +245,7 @@ func TestBinary_DoesNotLogWhatTheServerSends(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}))
 	defer srv.Close()
-	bin := buildBinary(t, "-ldflags", "-X main.apiBaseURL="+srv.URL+"/api")
+	bin := buildBinary(t, "-ldflags", "-X main.testAPIBaseURL="+srv.URL+"/api")
 	t.Setenv("EODHD_API_TOKEN", testToken)
 
 	var stderr strings.Builder

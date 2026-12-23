@@ -14,21 +14,18 @@ import (
 	"time"
 )
 
-// testToken stands for the user's secret. No output or file may contain it.
 const testToken = "secret-token-1234"
 
-// serve points the command at a fake API that runs handler, and sets the token.
 func serve(t *testing.T, handler http.HandlerFunc) {
 	t.Helper()
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
-	previous := apiBaseURL
-	apiBaseURL = srv.URL + "/api"
-	t.Cleanup(func() { apiBaseURL = previous })
+	previous := testAPIBaseURL
+	testAPIBaseURL = srv.URL + "/api"
+	t.Cleanup(func() { testAPIBaseURL = previous })
 	t.Setenv("EODHD_API_TOKEN", testToken)
 }
 
-// serveNothing is for runs that must end before the first request.
 func serveNothing(t *testing.T) {
 	t.Helper()
 	serve(t, func(_ http.ResponseWriter, r *http.Request) {
@@ -36,7 +33,6 @@ func serveNothing(t *testing.T) {
 	})
 }
 
-// snapshot returns every path below dir with its content; directories end in a slash.
 func snapshot(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	found := map[string]string{}
@@ -81,12 +77,11 @@ func TestHistory_RefusedRunsLeaveTheDirectoryAsItWas(t *testing.T) {
 	cases := []struct {
 		name  string
 		files map[string]string
-		args  []string // after "history -dir DIR"
+		args  []string
 		env   string
 		code  int
 		texts []string
 	}{
-		// Input the caller must change.
 		{name: "unknown flag", args: []string{"-token", "x", "AAPL.US"}, code: 2, texts: []string{"-token"}},
 		{name: "flag after a ticker", args: []string{"AAPL.US", "-from", "2020-01-01"}, code: 2,
 			texts: []string{"-from", "before the first ticker"}},
@@ -111,7 +106,6 @@ func TestHistory_RefusedRunsLeaveTheDirectoryAsItWas(t *testing.T) {
 		{name: "different to on an existing dataset", files: map[string]string{"manifest.json": unfinishedManifest, "tickers.txt": "AAPL.US\n"},
 			args: []string{"-to", "2020-12-30"}, code: 2, texts: []string{"2020-12-30", "2020-12-31", "new directory"}},
 
-		// Runs that could not start.
 		{name: "missing token", args: []string{"-from", "2020-01-01", "AAPL.US"}, env: noToken, code: 4, texts: []string{"EODHD_API_TOKEN"}},
 		{name: "blank token", args: []string{"-from", "2020-01-01", "AAPL.US"}, env: " \n", code: 4, texts: []string{"EODHD_API_TOKEN"}},
 		{name: "missing token on an existing dataset", files: map[string]string{"manifest.json": unfinishedManifest, "tickers.txt": "AAPL.US\n"},
@@ -124,7 +118,6 @@ func TestHistory_RefusedRunsLeaveTheDirectoryAsItWas(t *testing.T) {
 		{name: "manifest is a directory", files: map[string]string{"manifest.json/x": "", "tickers.txt": "AAPL.US\n"}, code: 4, texts: []string{"manifest.json"}},
 		{name: "ticker list is a directory", files: map[string]string{"tickers.txt/x": ""}, args: []string{"-from", "2020-01-01"}, code: 4, texts: []string{"tickers.txt"}},
 
-		// With several problems, the first failing check decides.
 		{name: "bad date before unreadable manifest", files: map[string]string{"manifest.json": "x"}, args: []string{"-from", "x"}, code: 2, texts: []string{"-from"}},
 		{name: "unreadable manifest before bad ticker", files: map[string]string{"manifest.json": "x"}, args: []string{"bad"}, code: 4, texts: []string{"manifest.json"}},
 		{name: "bad ticker before missing token", args: []string{"-from", "2020-01-01", "bad"}, env: noToken, code: 2, texts: []string{`"bad"`}},
@@ -146,7 +139,7 @@ func TestHistory_RefusedRunsLeaveTheDirectoryAsItWas(t *testing.T) {
 
 			got := runCommand(t, append([]string{"history", "-dir", dir}, tc.args...)...)
 
-			wantRefused(t, got, tc.code, tc.texts...)
+			wantOnlyMessage(t, got, tc.code, tc.texts...)
 			if after := snapshot(t, parent); !maps.Equal(before, after) {
 				t.Errorf("directory changed from %v to %v", before, after)
 			}
@@ -156,8 +149,8 @@ func TestHistory_RefusedRunsLeaveTheDirectoryAsItWas(t *testing.T) {
 
 func TestHistory_RequiresADirectory(t *testing.T) {
 	serveNothing(t)
-	wantRefused(t, runCommand(t, "history", "-from", "2020-01-01", "AAPL.US"), 2, "-dir")
-	wantRefused(t, runCommand(t, "history", "-dir", "", "-from", "2020-01-01", "AAPL.US"), 2, "-dir")
+	wantOnlyMessage(t, runCommand(t, "history", "-from", "2020-01-01", "AAPL.US"), 2, "-dir")
+	wantOnlyMessage(t, runCommand(t, "history", "-dir", "", "-from", "2020-01-01", "AAPL.US"), 2, "-dir")
 }
 
 func TestHistory_CannotStartWhenTheDirectoryIsAFile(t *testing.T) {
@@ -165,14 +158,14 @@ func TestHistory_CannotStartWhenTheDirectoryIsAFile(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "data")
 	writeFiles(t, filepath.Dir(file), map[string]string{"data": "mine"})
 
-	wantRefused(t, runCommand(t, "history", "-dir", file, "-from", "2020-01-01", "AAPL.US"), 4, file)
+	wantOnlyMessage(t, runCommand(t, "history", "-dir", file, "-from", "2020-01-01", "AAPL.US"), 4, file)
 	below := filepath.Join(file, "sub")
-	wantRefused(t, runCommand(t, "history", "-dir", below, "-from", "2020-01-01", "AAPL.US"), 4, below)
+	wantOnlyMessage(t, runCommand(t, "history", "-dir", below, "-from", "2020-01-01", "AAPL.US"), 4, below)
 	if got := snapshot(t, file); got[file] != "mine" {
 		t.Errorf("the file changed: %v", got)
 	}
 }
 
 func TestHistory_HelpIsNotAnError(t *testing.T) {
-	wantRefused(t, runCommand(t, "history", "-h"), 0, "-dir", "-from", "-to", "EODHD_API_TOKEN")
+	wantOnlyMessage(t, runCommand(t, "history", "-h"), 0, "-dir", "-from", "-to", "EODHD_API_TOKEN")
 }

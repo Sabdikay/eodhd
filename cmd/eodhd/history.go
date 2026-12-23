@@ -18,15 +18,11 @@ import (
 )
 
 const (
-	tokenVariable = "EODHD_API_TOKEN"
-	// requestTimeout covers one attempt, including reading the reply.
-	requestTimeout = 30 * time.Second
+	tokenVariable  = "EODHD_API_TOKEN"
+	attemptTimeout = 30 * time.Second
 )
 
-// apiBaseURL replaces the library's default API address when it is not empty.
-// Only tests and test builds set it. Users cannot, because the token goes to
-// whatever host it names.
-var apiBaseURL string
+var testAPIBaseURL string
 
 const historyUsage = `usage: eodhd history -dir DIR [-from DATE] [-to DATE] [TICKER ...]
 
@@ -39,7 +35,6 @@ from ` + tokenVariable + `.
 	CODE.EXCHANGE, such as AAPL.US; added to DIR/tickers.txt if not listed there
 `
 
-// runHistory downloads a dataset and prints its summary to stdout.
 func runHistory(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	req, err := parseHistoryArgs(args, stderr)
 	if errors.Is(err, flag.ErrHelp) {
@@ -49,10 +44,12 @@ func runHistory(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		_, _ = fmt.Fprintf(stderr, "eodhd: %v\n", err)
 		return exitUsage
 	}
-	client, err := newClient(os.Getenv(tokenVariable))
-	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "eodhd: cannot create the API client")
-		return exitNotStarted
+	var client *eodhd.Client
+	if token := strings.TrimSpace(os.Getenv(tokenVariable)); token != "" {
+		if client, err = newClient(token); err != nil {
+			_, _ = fmt.Fprintln(stderr, "eodhd: cannot create the API client")
+			return exitNotStarted
+		}
 	}
 	summary, err := history.New(client, stderr).Run(ctx, req)
 	if err != nil {
@@ -70,13 +67,11 @@ func runHistory(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	return summaryExitCode(summary)
 }
 
-// parseHistoryArgs reads the flags and tickers. It writes the usage to stderr
-// when the caller asked for it or gave a wrong flag.
 func parseHistoryArgs(args []string, stderr io.Writer) (history.Request, error) {
 	var req history.Request
 	var from, to string
 	flags := flag.NewFlagSet("history", flag.ContinueOnError)
-	flags.SetOutput(io.Discard) // the caller prints the error
+	flags.SetOutput(io.Discard)
 	flags.StringVar(&req.Dir, "dir", "", "the dataset `DIR`; created if missing (required)")
 	flags.StringVar(&from, "from", "", "the first `DATE`, as YYYY-MM-DD; required for a new dataset")
 	flags.StringVar(&to, "to", "", "the last `DATE`; the default and latest value for a new dataset is yesterday, UTC")
@@ -109,15 +104,10 @@ func parseHistoryArgs(args []string, stderr io.Writer) (history.Request, error) 
 	return req, nil
 }
 
-// newClient returns nil if there is no token, because a complete dataset needs none.
 func newClient(token string) (*eodhd.Client, error) {
-	token = strings.TrimSpace(token)
-	if token == "" {
-		return nil, nil
-	}
-	options := []eodhd.ClientOption{eodhd.SetTimeout(requestTimeout)}
-	if apiBaseURL != "" {
-		options = append(options, eodhd.SetBaseURL(apiBaseURL))
+	options := []eodhd.ClientOption{eodhd.SetTimeout(attemptTimeout)}
+	if testAPIBaseURL != "" {
+		options = append(options, eodhd.SetBaseURL(testAPIBaseURL))
 	}
 	return eodhd.NewClient(token, options...)
 }

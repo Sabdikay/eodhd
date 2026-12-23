@@ -11,7 +11,6 @@ import (
 	"testing"
 )
 
-// buildBinary compiles the command as a user would get it and returns its path.
 func buildBinary(t *testing.T, flags ...string) string {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), "eodhd.exe")

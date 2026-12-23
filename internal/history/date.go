@@ -11,7 +11,7 @@ import (
 // Date is a calendar day. Its text form is YYYY-MM-DD, or empty for the zero
 // Date. Two Dates for the same day are equal with ==.
 type Date struct {
-	midnight time.Time // UTC
+	midnightUTC time.Time
 }
 
 // ParseDate reads a day in the form YYYY-MM-DD.
@@ -20,24 +20,23 @@ func ParseDate(s string) (Date, error) {
 	if err != nil {
 		return Date{}, fmt.Errorf("%q is not a date; use YYYY-MM-DD", s)
 	}
-	return dateOf(t), nil
+	return dateInZoneOf(t), nil
 }
 
-// dateOf returns the day that t falls on in its own time zone.
-func dateOf(t time.Time) Date {
+func dateInZoneOf(t time.Time) Date {
 	year, month, day := t.Date()
-	return Date{midnight: time.Date(year, month, day, 0, 0, 0, 0, time.UTC)}
+	return Date{midnightUTC: time.Date(year, month, day, 0, 0, 0, 0, time.UTC)}
 }
 
 // IsZero reports whether d is unset.
-func (d Date) IsZero() bool { return d.midnight.IsZero() }
+func (d Date) IsZero() bool { return d.midnightUTC.IsZero() }
 
 // String returns d as YYYY-MM-DD, or an empty string for the zero Date.
 func (d Date) String() string {
 	if d.IsZero() {
 		return ""
 	}
-	return d.midnight.Format(time.DateOnly)
+	return d.midnightUTC.Format(time.DateOnly)
 }
 
 // MarshalText implements encoding.TextMarshaler.
@@ -57,6 +56,6 @@ func (d *Date) UnmarshalText(text []byte) error {
 	return nil
 }
 
-func (d Date) after(other Date) bool { return d.midnight.After(other.midnight) }
+func (d Date) after(other Date) bool { return d.midnightUTC.After(other.midnightUTC) }
 
-func (d Date) addDays(days int) Date { return Date{midnight: d.midnight.AddDate(0, 0, days)} }
+func (d Date) addDays(days int) Date { return Date{midnightUTC: d.midnightUTC.AddDate(0, 0, days)} }

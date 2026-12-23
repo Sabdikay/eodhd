@@ -19,7 +19,6 @@ import (
 	"github.com/paulschick/eodhd"
 )
 
-// replies answers each ticker with its own reply, and all others with twoDays.
 func replies(byTicker map[string]func(http.ResponseWriter)) func(http.ResponseWriter, string) {
 	return func(w http.ResponseWriter, ticker string) {
 		if reply, ok := byTicker[ticker]; ok {
@@ -30,13 +29,10 @@ func replies(byTicker map[string]func(http.ResponseWriter)) func(http.ResponseWr
 	}
 }
 
-// text replies with status 200 and body.
 func text(body string) func(http.ResponseWriter) {
 	return func(w http.ResponseWriter) { _, _ = io.WriteString(w, body) }
 }
 
-// status replies with an error status and a body that holds the token. The
-// header keeps the client from waiting before it tries 429 and 5xx again.
 func status(code int) func(http.ResponseWriter) {
 	return func(w http.ResponseWriter) {
 		w.Header().Set("Retry-After", "0")
@@ -44,13 +40,11 @@ func status(code int) func(http.ResponseWriter) {
 	}
 }
 
-// cutOff promises more bytes than it sends, so the body ends too early.
 func cutOff(w http.ResponseWriter) {
 	w.Header().Set("Content-Length", "1000")
 	_, _ = io.WriteString(w, `[{"date":"2020-01-02"`)
 }
 
-// wantNoToken checks what a run returned, printed and stored.
 func wantNoToken(t *testing.T, summary *Summary, log string, dir string) {
 	t.Helper()
 	output, err := summary.JSON()
@@ -90,7 +84,7 @@ func TestRun_RecordsEachKindOfFailureAndGoesOn(t *testing.T) {
 			if summary.Status != "partial" || summary.StopReason != "" {
 				t.Errorf("status = %q, stop_reason = %q; want partial without a reason", summary.Status, summary.StopReason)
 			}
-			if want := (TickerCounts{Total: 3, OK: 2, Failed: 1}); summary.Tickers != want {
+			if want := (TickerCounts{Total: 3, Downloaded: 2, Failed: 1}); summary.Tickers != want {
 				t.Errorf("tickers = %+v, want %+v", summary.Tickers, want)
 			}
 			if len(summary.Failures) != 1 || summary.Failures[0].Kind != tc.want || summary.Failures[0].Count != 1 ||
@@ -109,9 +103,6 @@ func TestRun_RecordsEachKindOfFailureAndGoesOn(t *testing.T) {
 	}
 }
 
-// One bad row rejects the ticker, because the client reports no error for it.
-// On the free plan, a warning can come after the last bar as a row of its own,
-// or inside the last bar.
 func TestRun_AWarningAtTheEndIsNotBadData(t *testing.T) {
 	t.Parallel()
 	const warning = `"warning":"Data is limited by one year as you have free subscription"`
@@ -244,7 +235,6 @@ func TestRun_ASingleFailureIsNamedInTheSingular(t *testing.T) {
 	}
 }
 
-// The longest tickers fill every sample, and every kind of failure occurs.
 func TestRun_TheSummaryStaysShort(t *testing.T) {
 	t.Parallel()
 	const failing, late, limit = 1000, 20, 6000
@@ -254,7 +244,7 @@ func TestRun_TheSummaryStaysShort(t *testing.T) {
 	byTicker := map[string]func(http.ResponseWriter){}
 	var list strings.Builder
 	for i := range failing + late {
-		ticker := fmt.Sprintf("%032d.LONGEXCHANGE", i) // 45 characters, the most that are allowed
+		ticker := fmt.Sprintf("%032d.LONGEXCHANGE", i)
 		list.WriteString(ticker + "\n")
 		byTicker[ticker] = kinds[i%len(kinds)]
 		if i >= failing {
@@ -267,7 +257,7 @@ func TestRun_TheSummaryStaysShort(t *testing.T) {
 
 	summary := mustRun(t, d, Request{Dir: dir, From: ptr("2020-01-01")})
 
-	if want := (TickerCounts{Total: failing + late, OK: late, Failed: failing}); summary.Tickers != want {
+	if want := (TickerCounts{Total: failing + late, Downloaded: late, Failed: failing}); summary.Tickers != want {
 		t.Errorf("tickers = %+v, want %+v", summary.Tickers, want)
 	}
 	if len(summary.Failures) != len(kinds) || len(summary.StartsLate.Sample) != 5 || len(summary.LastDate.Sample) != 5 {
@@ -292,10 +282,10 @@ func TestRun_TheSummaryStaysShort(t *testing.T) {
 func TestRun_RetriesNetworkFailuresTwice(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
-		replies      []func(http.ResponseWriter) // the last one repeats
+		replies      []func(http.ResponseWriter)
 		wantStatus   string
 		wantRequests int
-		timeout      time.Duration // of one request, if not 0
+		timeout      time.Duration
 	}{
 		"cut-off body":              {[]func(http.ResponseWriter){cutOff}, "network", 3, 0},
 		"no reply":                  {[]func(http.ResponseWriter){func(http.ResponseWriter) { panic(http.ErrAbortHandler) }}, "network", 3, 0},

@@ -12,7 +12,6 @@ import (
 	"time"
 )
 
-// leave writes a file that was last changed the given time before testNow.
 func leave(t *testing.T, age time.Duration, path ...string) {
 	t.Helper()
 	writeText(t, "left over", path...)
@@ -44,15 +43,13 @@ func TestRun_RemovesItsOldTemporaryFiles(t *testing.T) {
 		".tickers.txt." + random + ".tmp":      {old, false},
 		"..gitignore." + random + ".tmp":       {old, false},
 		"csv/.A.US.csv." + random + ".tmp":     {old, false},
-		"csv/.GONE.US.csv." + random + ".tmp":  {old, false}, // no longer listed
+		"csv/.GONE.US.csv." + random + ".tmp":  {old, false},
 		"csv/.BRK-B.US.csv." + random + ".tmp": {old, false},
 
-		// Another run may still be writing these.
 		".manifest.json.NEW.tmp": {recent, true},
 		"csv/.A.US.csv.NEW.tmp":  {recent, true},
-		"csv/.B.US.csv.NEW.tmp":  {-old, true}, // the clocks may differ
+		"csv/.B.US.csv.NEW.tmp":  {-old, true},
 
-		// This command writes no such files.
 		".notes.x.tmp":                          {old, true},
 		"mine.tmp":                              {old, true},
 		".manifest.json.tmp":                    {old, true},
@@ -60,12 +57,12 @@ func TestRun_RemovesItsOldTemporaryFiles(t *testing.T) {
 		".manifest.json.a-b.tmp":                {old, true},
 		"manifest.json." + random + ".tmp":      {old, true},
 		".manifest.json." + random:              {old, true},
-		".A.US.csv." + random + ".tmp":          {old, true}, // not in csv
+		".A.US.csv." + random + ".tmp":          {old, true},
 		"csv/.manifest.json.X.tmp":              {old, true},
 		"csv/.notes.csv." + random + ".tmp":     {old, true},
 		"csv/.lower.us.csv." + random + ".tmp":  {old, true},
 		"sub/.manifest.json." + random + ".tmp": {old, true},
-		".tickers.txt.DIR.tmp/x":                {old, true}, // a directory
+		".tickers.txt.DIR.tmp/x":                {old, true},
 	}
 	api := newFakeAPI(t)
 	d, _ := newDownloader(t, api, testNow)
@@ -75,7 +72,6 @@ func TestRun_RemovesItsOldTemporaryFiles(t *testing.T) {
 	}
 	leave(t, old, dir, ".tickers.txt.DIR.tmp", "x")
 
-	// A run that cannot start leaves the directory as it was.
 	var start *StartError
 	if _, err := New(nil, io.Discard).Run(t.Context(), Request{Dir: dir, Tickers: []string{"B.US"}}); !errors.As(err, &start) {
 		t.Fatalf("without a token: %v, want a *StartError", err)
@@ -86,7 +82,6 @@ func TestRun_RemovesItsOldTemporaryFiles(t *testing.T) {
 		}
 	}
 
-	// A complete dataset is cleaned too, because it may never need another run.
 	mustRun(t, d, Request{Dir: dir})
 
 	for name, file := range files {
@@ -109,8 +104,6 @@ func TestRun_GoesOnIfATemporaryFileCannotBeRemoved(t *testing.T) {
 	}
 }
 
-// A run that was killed before it saved the first manifest leaves files behind.
-// They must not count as the user's own.
 func TestRun_WritesGitignoreAfterARunWasKilledDuringItsFirstWrites(t *testing.T) {
 	t.Parallel()
 	cases := map[string]map[string]string{

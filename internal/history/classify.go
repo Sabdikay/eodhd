@@ -11,20 +11,12 @@ import (
 	"github.com/paulschick/eodhd"
 )
 
-// result is what the reply to one ticker's request means.
 type result struct {
 	status TickerStatus
-	// bars is set for StatusOK. It is then not empty, and every bar has its
-	// DateParsed set.
-	bars []*eodhd.Ohlcv
-	// stop is not empty if the run has to end, because it was cancelled or
-	// because the reply rules out success for every other ticker too. The
-	// status is then StatusNotAttempted.
-	stop StopReason
+	bars   []*eodhd.Ohlcv
+	stop   StopReason
 }
 
-// classify decides what a reply means. The client's error stays here: it can
-// hold the reply, and a server may have put the token in there.
 func (r *run) classify(bars []*eodhd.Ohlcv, err error) result {
 	if err == nil {
 		return r.checkBars(bars)
@@ -57,22 +49,17 @@ func classifyStatusCode(code int) result {
 	}
 }
 
-// checkBars rejects all the bars if one of them is wrong. The client decodes a
-// null row as a nil bar and a null price as 0, and reports no error for either.
 func (r *run) checkBars(bars []*eodhd.Ohlcv) result {
-	// On the free plan, the last row can hold a warning and nothing else.
-	if n := len(bars); n > 0 && bars[n-1] != nil && *bars[n-1] == (eodhd.Ohlcv{}) {
-		bars = bars[:n-1]
-	}
+	bars = dropFreePlanWarningRow(bars)
 	if len(bars) == 0 {
 		return result{status: StatusEmpty}
 	}
 	var previous Date
 	for _, bar := range bars {
-		if bar == nil || bar.ParseDate() != nil || bar.Close == 0 || bar.AdjClose == 0 {
+		if bar == nil || bar.ParseDate() != nil || lacksPrice(bar) {
 			return result{status: StatusBadData}
 		}
-		date := dateOf(*bar.DateParsed)
+		date := dateInZoneOf(*bar.DateParsed)
 		if !date.after(previous) || r.manifest.From.after(date) || date.after(r.manifest.To) {
 			return result{status: StatusBadData}
 		}
@@ -81,14 +68,22 @@ func (r *run) checkBars(bars []*eodhd.Ohlcv) result {
 	return result{status: StatusOK, bars: bars}
 }
 
-// isFailure reports whether the status is a kind of failure. A ticker without a
-// manifest entry has none.
-func (s TickerStatus) isFailure() bool {
-	return s != "" && s != StatusOK && s != StatusNotAttempted
+func dropFreePlanWarningRow(bars []*eodhd.Ohlcv) []*eodhd.Ohlcv {
+	last := len(bars) - 1
+	if last >= 0 && bars[last] != nil && *bars[last] == (eodhd.Ohlcv{}) {
+		return bars[:last]
+	}
+	return bars
 }
 
-// upstreamFault reports whether a failure may be the fault of the network or
-// the API, and not of the ticker.
+func lacksPrice(bar *eodhd.Ohlcv) bool { return bar.Close == 0 || bar.AdjClose == 0 }
+
+const statusUnrecorded TickerStatus = ""
+
+func (s TickerStatus) isFailure() bool {
+	return s != statusUnrecorded && s != StatusOK && s != StatusNotAttempted
+}
+
 func (s TickerStatus) upstreamFault() bool {
 	return s == StatusRateLimited || s == StatusUpstreamError || s == StatusNetwork
 }

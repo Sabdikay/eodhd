@@ -20,12 +20,11 @@ import (
 	"syscall"
 )
 
-// Exit codes. Callers act on them, so a code never changes its meaning.
 const (
 	exitOK         = 0
-	exitStopped    = 1 // a run that started and ended early
+	exitStopped    = 1
 	exitUsage      = 2
-	exitPartial    = 3 // a run that finished, but some tickers failed
+	exitPartial    = 3
 	exitNotStarted = 4
 )
 
@@ -40,14 +39,14 @@ func main() {
 	log.SetOutput(io.Discard)
 	// Windows has no SIGTERM. Go sends it there when the console closes.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	// The first signal ends the run in good order. A second one ends the
-	// process at once, in case the first has no effect. That is as safe as a
-	// crash, because every file is replaced in one step.
-	context.AfterFunc(ctx, stop)
+	letSecondSignalKill(ctx, stop)
 	os.Exit(run(ctx, os.Args[1:], os.Stdout, os.Stderr))
 }
 
-// run executes the command line in args and returns the exit code.
+func letSecondSignalKill(ctx context.Context, stopCatching context.CancelFunc) {
+	context.AfterFunc(ctx, stopCatching)
+}
+
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		_, _ = io.WriteString(stderr, usage)
@@ -67,7 +66,6 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 }
 
-// runVersion prints the module version that the Go toolchain recorded in the binary.
 func runVersion(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
 		_, _ = fmt.Fprintln(stderr, "eodhd: version takes no arguments")

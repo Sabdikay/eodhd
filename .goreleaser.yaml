@@ -22,7 +22,6 @@ checksum:
 changelog:
   disable: true
 
-# The release already exists, with its notes, when the archives are added to it.
 release:
   mode: keep-existing
   prerelease: auto

@@ -16,7 +16,7 @@ func TestRun_StopsWhenTheAPIRefusesEveryRequest(t *testing.T) {
 	t.Parallel()
 	cases := map[int]struct {
 		reason StopReason
-		next   string // a part of the advice
+		next   string
 	}{
 		401: {"bad_key", "EODHD_API_TOKEN"},
 		402: {"quota_spent", "quota"},
@@ -34,7 +34,7 @@ func TestRun_StopsWhenTheAPIRefusesEveryRequest(t *testing.T) {
 			if summary.Status != "stopped" || summary.StopReason != want.reason {
 				t.Errorf("status = %q, stop_reason = %q; want stopped, %s", summary.Status, summary.StopReason, want.reason)
 			}
-			if counts := (TickerCounts{Total: 4, OK: 1, Failed: 1, NotAttempted: 2}); summary.Tickers != counts {
+			if counts := (TickerCounts{Total: 4, Downloaded: 1, Failed: 1, NotAttempted: 2}); summary.Tickers != counts {
 				t.Errorf("tickers = %+v, want %+v", summary.Tickers, counts)
 			}
 			if len(summary.Failures) != 1 || summary.Failures[0].Kind != "not_found" {
@@ -52,7 +52,6 @@ func TestRun_StopsWhenTheAPIRefusesEveryRequest(t *testing.T) {
 			}
 			wantNoToken(t, summary, log.String(), dir)
 
-			// The next run forgets the reason.
 			api.reply = func(w http.ResponseWriter, _ string) {
 				if m := readManifest(t, dir); m.Status != "unfinished" || m.StopReason != "" {
 					t.Errorf("during the next run, status = %q, stop_reason = %q; want unfinished without a reason", m.Status, m.StopReason)
@@ -67,15 +66,12 @@ func TestRun_StopsWhenTheAPIRefusesEveryRequest(t *testing.T) {
 	}
 }
 
-// A run ends after ten tickers in a row that failed for a reason that is not
-// their own.
 func TestRun_StopsAfterTenFailuresInARow(t *testing.T) {
 	t.Parallel()
 	down := []func(http.ResponseWriter){status(429), status(503), cutOff}
-	// breaks says what the tenth ticker gets, after nine failures.
 	cases := map[string]struct {
 		breaks       func(http.ResponseWriter)
-		wantRequests int // tickers, not attempts
+		wantRequests int
 	}{
 		"ten":                   {status(503), 10},
 		"not found in between":  {status(404), 20},
@@ -115,7 +111,6 @@ func TestRun_StopsAfterTenFailuresInARow(t *testing.T) {
 			if m.Status != "stopped" || m.StopReason != "upstream_down" {
 				t.Errorf("manifest = %+v", m)
 			}
-			// The last ten keep their kinds.
 			kinds := []string{"rate_limited", "upstream_error", "network"}
 			for i := tc.wantRequests - 9; i < tc.wantRequests; i++ {
 				if i != 9 && m.Tickers[tickers[i]].Status != kinds[i%len(kinds)] {
@@ -142,7 +137,6 @@ func TestRun_NineFailuresInARowDoNotStopIt(t *testing.T) {
 	api.reply = replies(byTicker)
 	dir := newDataset(t, d, append(tickers, "GOOD.US")...)
 
-	// Each run counts from zero.
 	for range 2 {
 		summary := mustRun(t, d, Request{Dir: dir})
 		if summary.Status != "partial" || summary.StopReason != "" {
@@ -154,7 +148,6 @@ func TestRun_NineFailuresInARowDoNotStopIt(t *testing.T) {
 	}
 }
 
-// Otherwise ten tickers that fail on every run would keep all others from their turn.
 func TestRun_TickersThatFailedBeforeComeLast(t *testing.T) {
 	t.Parallel()
 	api := newFakeAPI(t)
@@ -179,7 +172,7 @@ func TestRun_TickersThatFailedBeforeComeLast(t *testing.T) {
 	if got := slices.Compact(api.requested()); !slices.Equal(got, want) {
 		t.Errorf("requested %v, want %v", got, want)
 	}
-	if want := (TickerCounts{Total: 12, OK: 2, Failed: 10}); summary.Tickers != want {
+	if want := (TickerCounts{Total: 12, Downloaded: 2, Failed: 10}); summary.Tickers != want {
 		t.Errorf("tickers = %+v, want %+v", summary.Tickers, want)
 	}
 }

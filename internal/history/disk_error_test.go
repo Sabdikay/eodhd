@@ -14,8 +14,6 @@ import (
 	"time"
 )
 
-// wantDiskError checks a summary for the stop reason and the counts, and stderr
-// for the file that could not be written.
 func wantDiskError(t *testing.T, summary *Summary, log, file string, want TickerCounts) {
 	t.Helper()
 	if summary.Status != "stopped" || summary.StopReason != "disk_error" {
@@ -35,9 +33,7 @@ func wantDiskError(t *testing.T, summary *Summary, log, file string, want Ticker
 	}
 }
 
-// block puts a directory where the run has to write a file. That makes the
-// write fail on every system, and for every user.
-func block(t *testing.T, path ...string) {
+func blockWithDirectory(t *testing.T, path ...string) {
 	t.Helper()
 	name := filepath.Join(path...)
 	if err := os.RemoveAll(name); err != nil {
@@ -48,14 +44,13 @@ func block(t *testing.T, path ...string) {
 	}
 }
 
-func unblock(t *testing.T, path ...string) {
+func removeBlock(t *testing.T, path ...string) {
 	t.Helper()
 	if err := os.RemoveAll(filepath.Join(path...)); err != nil {
 		t.Error(err)
 	}
 }
 
-// needsLock skips a test that uses lock where that has no effect.
 func needsLock(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
@@ -63,7 +58,6 @@ func needsLock(t *testing.T) {
 	}
 }
 
-// lock makes a directory read-only and returns the function that undoes it.
 func lock(t *testing.T, dir string) (unlock func()) {
 	t.Helper()
 	set := func(mode os.FileMode) {
@@ -77,7 +71,6 @@ func lock(t *testing.T, dir string) (unlock func()) {
 	return unlock
 }
 
-// onWrite is a log that calls itself for each message.
 type onWrite func(message string)
 
 func (f onWrite) Write(p []byte) (int, error) {
@@ -91,7 +84,7 @@ func TestRun_StopsWhenACSVFileCannotBeWritten(t *testing.T) {
 	d, log := newDownloader(t, api, testNow)
 	dir := newDataset(t, d, "A.US")
 	api.requested()
-	block(t, dir, "csv", "B.US.csv")
+	blockWithDirectory(t, dir, "csv", "B.US.csv")
 
 	summary := mustRun(t, d, Request{Dir: dir, Tickers: []string{"B.US", "C.US"}})
 
@@ -99,7 +92,7 @@ func TestRun_StopsWhenACSVFileCannotBeWritten(t *testing.T) {
 	if m := readManifest(t, dir); m.Status != "stopped" || m.StopReason != "disk_error" || m.Tickers["B.US"].Status != "not_attempted" {
 		t.Errorf("manifest = %+v, want it stopped, with B.US not attempted", m)
 	}
-	unblock(t, dir, "csv", "B.US.csv")
+	removeBlock(t, dir, "csv", "B.US.csv")
 	if summary = mustRun(t, d, Request{Dir: dir}); summary.Status != "complete" || summary.StopReason != "" {
 		t.Errorf("the next run gives %+v, want complete", summary)
 	}
@@ -108,18 +101,16 @@ func TestRun_StopsWhenACSVFileCannotBeWritten(t *testing.T) {
 	}
 }
 
-// The file of B.US is in place, but no manifest says so. The summary describes
-// what the next run will find, so B.US is not attempted.
 func TestRun_ATickerThatTheManifestCannotRecordIsNotAttempted(t *testing.T) {
 	t.Parallel()
-	counts := TickerCounts{Total: 3, OK: 1, NotAttempted: 2}
+	counts := TickerCounts{Total: 3, Downloaded: 1, NotAttempted: 2}
 	run := func(t *testing.T, onLog func(dir string)) (dir string) {
 		api := newFakeAPI(t)
 		d, _ := newDownloader(t, api, testNow)
 		dir = filepath.Join(t.TempDir(), "data")
 		var log strings.Builder
 		d.log = onWrite(func(message string) { log.WriteString(message); onLog(dir) })
-		whenStored(d, dir, "B.US", func() { block(t, dir, "manifest.json") })
+		whenStored(d, dir, "B.US", func() { blockWithDirectory(t, dir, "manifest.json") })
 
 		summary := mustRun(t, d, Request{Dir: dir, From: ptr("2020-01-01"), Tickers: []string{"A.US", "B.US", "C.US"}})
 
@@ -138,7 +129,7 @@ func TestRun_ATickerThatTheManifestCannotRecordIsNotAttempted(t *testing.T) {
 	})
 	t.Run("the last save succeeds", func(t *testing.T) {
 		t.Parallel()
-		dir := run(t, func(dir string) { unblock(t, dir, "manifest.json") })
+		dir := run(t, func(dir string) { removeBlock(t, dir, "manifest.json") })
 		m := readManifest(t, dir)
 		if m.StopReason != "disk_error" || m.Tickers["A.US"].Status != "ok" || m.Tickers["B.US"].Status != "not_attempted" {
 			t.Errorf("manifest = %+v, want A.US ok and B.US not attempted", m)
@@ -153,9 +144,9 @@ func TestRun_AFailedLastSaveIsADiskErrorWhateverTheResult(t *testing.T) {
 		last   func(http.ResponseWriter)
 		counts TickerCounts
 	}{
-		"complete": {text(twoDays), TickerCounts{Total: 2, OK: 2}},
-		"partial":  {status(404), TickerCounts{Total: 2, OK: 1, Failed: 1}},
-		"stopped":  {status(401), TickerCounts{Total: 2, OK: 1, NotAttempted: 1}},
+		"complete": {text(twoDays), TickerCounts{Total: 2, Downloaded: 2}},
+		"partial":  {status(404), TickerCounts{Total: 2, Downloaded: 1, Failed: 1}},
+		"stopped":  {status(401), TickerCounts{Total: 2, Downloaded: 1, NotAttempted: 1}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -170,7 +161,6 @@ func TestRun_AFailedLastSaveIsADiskErrorWhateverTheResult(t *testing.T) {
 				}
 				tc.last(w)
 			}})
-			// The run reads the clock after it has saved a ticker's result.
 			before := ""
 			d.now = func() time.Time {
 				if content, err := os.ReadFile(filepath.Join(dir, "manifest.json")); err == nil && before == "" &&
@@ -212,8 +202,6 @@ func TestRun_StopsWhenTheFirstWritesFail(t *testing.T) {
 		}
 	})
 
-	// B.US failed earlier and is not attempted by this run, which also could
-	// not add C.US to the list.
 	t.Run("the ticker list of a dataset", func(t *testing.T) {
 		t.Parallel()
 		needsLock(t)
@@ -232,7 +220,6 @@ func TestRun_StopsWhenTheFirstWritesFail(t *testing.T) {
 		}
 	})
 
-	// Nothing is left to download, but the manifest does not say so yet.
 	t.Run("the manifest of a dataset that became complete", func(t *testing.T) {
 		t.Parallel()
 		needsLock(t)
@@ -268,8 +255,6 @@ func TestRun_SaysEachThingOnceWhenTheManifestCannotBeSaved(t *testing.T) {
 	}
 }
 
-// A directory with a manifest never gets a .gitignore later, so the first
-// manifest must not be saved without one.
 func TestRun_TheFirstManifestComesWithAGitignoreAfterADiskError(t *testing.T) {
 	t.Parallel()
 	needsLock(t)

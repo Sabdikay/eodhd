@@ -12,8 +12,6 @@ import (
 	"testing"
 )
 
-// The request URL holds the token, and Go sends that URL to the target of a
-// redirect in the Referer header unless the client prevents it.
 func TestClient_Do_RedirectDoesNotSendTheToken(t *testing.T) {
 	const token = "secret-token"
 	var target *http.Request
