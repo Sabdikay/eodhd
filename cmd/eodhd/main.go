@@ -1,0 +1,65 @@
+// Copyright (c) Paul Schick
+// SPDX-License-Identifier: MIT
+
+// Command eodhd downloads EODHD price history to local files.
+//
+// Usage:
+//
+//	eodhd history -dir DIR [-from DATE] [-to DATE] [TICKER ...]
+//	eodhd version
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"runtime/debug"
+)
+
+// Exit codes. Callers act on them, so a code never changes its meaning.
+const (
+	exitOK    = 0
+	exitUsage = 2
+)
+
+const usage = `usage:
+  eodhd history -dir DIR [-from DATE] [-to DATE] [TICKER ...]
+  eodhd version
+`
+
+func main() {
+	os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
+}
+
+// run executes the command line in args and returns the exit code.
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		_, _ = io.WriteString(stderr, usage)
+		return exitUsage
+	}
+	switch args[0] {
+	case "version":
+		return runVersion(args[1:], stdout, stderr)
+	case "help", "-h", "-help", "--help":
+		_, _ = io.WriteString(stderr, usage)
+		return exitOK
+	default:
+		_, _ = fmt.Fprintf(stderr, "eodhd: unknown command %q\n%s", args[0], usage)
+		return exitUsage
+	}
+}
+
+// runVersion prints the module version that the Go toolchain recorded in the binary.
+func runVersion(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 {
+		_, _ = fmt.Fprintln(stderr, "eodhd: version takes no arguments")
+		return exitUsage
+	}
+	version := "(unknown)"
+	if info, ok := debug.ReadBuildInfo(); ok {
+		version = info.Main.Version
+	}
+	_, _ = fmt.Fprintln(stdout, version)
+	return exitOK
+}
