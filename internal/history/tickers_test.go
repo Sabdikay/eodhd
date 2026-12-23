@@ -115,6 +115,23 @@ func TestRun_NamesUpToFiveBadLines(t *testing.T) {
 	}
 }
 
+// Windows PowerShell 5.1 writes UTF-16 with ">", so users will have such lists.
+func TestRun_SaysThatATickerListInUTF16HasToBeUTF8(t *testing.T) {
+	t.Parallel()
+	for name, content := range map[string]string{
+		"little endian": "\xff\xfeA\x00.\x00U\x00S\x00",
+		"big endian":    "\xfe\xff\x00A\x00.\x00U\x00S",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			message := refusedTickers(t, content, "MSFT.US")
+			if !strings.Contains(message, "UTF-8") || strings.Contains(message, `\x`) {
+				t.Errorf("message = %q, want it to ask for UTF-8 and quote no bytes", message)
+			}
+		})
+	}
+}
+
 // Before Windows 11, a name such as CON.US.csv opens a device and not a file.
 // Later versions, like every other system, treat it as an ordinary file.
 func TestRun_RejectsDeviceNamesWhereTheyAreNotFiles(t *testing.T) {

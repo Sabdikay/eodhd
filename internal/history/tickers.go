@@ -34,6 +34,9 @@ type tickerList struct {
 // newTickerList reads content, the current ticker list file, and appends the
 // tickers in extra that it does not list yet. Existing bytes are never changed.
 func newTickerList(content []byte, extra []string) (tickerList, error) {
+	if isUTF16(content) {
+		return tickerList{}, inputErrorf("%s is saved as UTF-16; save it as UTF-8, such as with Set-Content -Encoding utf8 in PowerShell", tickersFile)
+	}
 	list := tickerList{content: content}
 	seen := map[string]bool{}
 	var bad []string
@@ -76,6 +79,12 @@ func newTickerList(content []byte, extra []string) (tickerList, error) {
 		return tickerList{}, inputErrorf("no tickers: add lines like AAPL.US to %s, or pass tickers as arguments", tickersFile)
 	}
 	return list, nil
+}
+
+// isUTF16 reports whether content starts with a UTF-16 byte order mark.
+// Windows PowerShell 5.1 writes one when a user redirects text to a file.
+func isUTF16(content []byte) bool {
+	return bytes.HasPrefix(content, []byte{0xFF, 0xFE}) || bytes.HasPrefix(content, []byte{0xFE, 0xFF})
 }
 
 func (l *tickerList) appendLine(ticker string) {
