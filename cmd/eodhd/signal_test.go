@@ -262,15 +262,7 @@ func TestBinary_ASecondSignalEndsAHangingRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = reader.Close(); _ = writer.Close() }()
-	if err := writer.SetWriteDeadline(time.Now().Add(100 * time.Millisecond)); err != nil {
-		t.Fatal(err)
-	}
-	for err == nil {
-		_, err = writer.Write(make([]byte, 1))
-	}
-	if !errors.Is(err, os.ErrDeadlineExceeded) {
-		t.Fatal(err)
-	}
+	fillPipe(t, writer)
 
 	dir := filepath.Join(t.TempDir(), "data")
 	var stderr bytes.Buffer
@@ -304,5 +296,25 @@ func TestBinary_ASecondSignalEndsAHangingRun(t *testing.T) {
 	waitFor(t, "the end of the process", ended)
 	if status, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); !ok || status.Signal() != syscall.SIGINT {
 		t.Errorf("the process ended with %s, want an interrupt", cmd.ProcessState)
+	}
+}
+
+// fillPipe writes to an empty pipe until it holds as much as it can. It uses no
+// deadline, because on a busy machine one could pass before the pipe is full.
+func fillPipe(t *testing.T, writer *os.File) {
+	t.Helper()
+	conn, err := writer.SyscallConn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var writeErr error
+	err = conn.Write(func(fd uintptr) bool {
+		for writeErr == nil || errors.Is(writeErr, syscall.EINTR) {
+			_, writeErr = syscall.Write(int(fd), make([]byte, 64*1024))
+		}
+		return true
+	})
+	if err != nil || !errors.Is(writeErr, syscall.EAGAIN) {
+		t.Fatalf("cannot fill the pipe: %v, %v", err, writeErr)
 	}
 }

@@ -124,7 +124,7 @@ func TestHistory_RefusedRunsLeaveTheDirectoryAsItWas(t *testing.T) {
 		{name: "manifest is a directory", files: map[string]string{"manifest.json/x": "", "tickers.txt": "AAPL.US\n"}, code: 4, texts: []string{"manifest.json"}},
 		{name: "ticker list is a directory", files: map[string]string{"tickers.txt/x": ""}, args: []string{"-from", "2020-01-01"}, code: 4, texts: []string{"tickers.txt"}},
 
-		// With several problems, the first check in the documented order decides.
+		// With several problems, the first failing check decides.
 		{name: "bad date before unreadable manifest", files: map[string]string{"manifest.json": "x"}, args: []string{"-from", "x"}, code: 2, texts: []string{"-from"}},
 		{name: "unreadable manifest before bad ticker", files: map[string]string{"manifest.json": "x"}, args: []string{"bad"}, code: 4, texts: []string{"manifest.json"}},
 		{name: "bad ticker before missing token", args: []string{"-from", "2020-01-01", "bad"}, env: noToken, code: 2, texts: []string{`"bad"`}},
