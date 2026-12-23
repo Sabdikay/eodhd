@@ -1,0 +1,28 @@
+version: 2
+
+builds:
+  - main: ./cmd/eodhd
+    binary: eodhd
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    goos: [darwin, linux, windows]
+    goarch: [amd64, arm64]
+    ignore:
+      - {goos: windows, goarch: arm64}
+
+archives:
+  # No version in the names, so that a releases/latest/download link always works.
+  - name_template: "eodhd_{{ .Os }}_{{ .Arch }}"
+    format_overrides:
+      - {goos: windows, formats: [zip]}
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  disable: true
+
+# The release already exists, with its notes, when the archives are added to it.
+release:
+  mode: keep-existing
+  prerelease: auto
