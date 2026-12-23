@@ -16,6 +16,9 @@ This is a Go API wrapper for the EODHD (End of Day Historical Data) financial AP
 - `exchanges.go` — Exchange listing endpoint
 - `params.go` — Params interface
 - `util.go` — Utility helpers
+- `cmd/eodhd/` — The `eodhd` command: flags, output and exit codes
+- `internal/history/` — Downloads and dataset files behind `eodhd history`
+- `skills/eodhd-history/` — Agent skill for users of the command; update it when the command changes
 - `cmd/examples/` — Usage examples
 - `*_test.go` — Tests alongside the corresponding package code
 - `CONTRIBUTING.md` — Contribution and AI disclosure guidance
