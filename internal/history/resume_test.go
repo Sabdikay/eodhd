@@ -129,7 +129,7 @@ func TestRun_ALaterRunKeepsTheDatesAndRetriesTheFailures(t *testing.T) {
 	if got := api.requested(); !slices.Equal(got, []string{"B.US"}) {
 		t.Errorf("requested %v, want only B.US", got)
 	}
-	if summary.Status != "complete" || summary.Tickers != (TickerCounts{Total: 2, OK: 1, AlreadyHad: 1}) || len(summary.Failures) > 0 {
+	if summary.Status != "complete" || summary.Tickers != (TickerCounts{Total: 2, Downloaded: 1, AlreadyHad: 1}) || len(summary.Failures) > 0 {
 		t.Errorf("summary = %+v, want a complete dataset without failures", summary)
 	}
 	mustRun(t, d, Request{Dir: dir, From: ptr("2020-01-01"), To: ptr("2021-03-03")})

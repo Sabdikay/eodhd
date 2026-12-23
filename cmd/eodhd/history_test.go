@@ -20,9 +20,9 @@ func serve(t *testing.T, handler http.HandlerFunc) {
 	t.Helper()
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
-	previous := apiBaseURL
-	apiBaseURL = srv.URL + "/api"
-	t.Cleanup(func() { apiBaseURL = previous })
+	previous := testAPIBaseURL
+	testAPIBaseURL = srv.URL + "/api"
+	t.Cleanup(func() { testAPIBaseURL = previous })
 	t.Setenv("EODHD_API_TOKEN", testToken)
 }
 
@@ -139,7 +139,7 @@ func TestHistory_RefusedRunsLeaveTheDirectoryAsItWas(t *testing.T) {
 
 			got := runCommand(t, append([]string{"history", "-dir", dir}, tc.args...)...)
 
-			wantRefused(t, got, tc.code, tc.texts...)
+			wantOnlyMessage(t, got, tc.code, tc.texts...)
 			if after := snapshot(t, parent); !maps.Equal(before, after) {
 				t.Errorf("directory changed from %v to %v", before, after)
 			}
@@ -149,8 +149,8 @@ func TestHistory_RefusedRunsLeaveTheDirectoryAsItWas(t *testing.T) {
 
 func TestHistory_RequiresADirectory(t *testing.T) {
 	serveNothing(t)
-	wantRefused(t, runCommand(t, "history", "-from", "2020-01-01", "AAPL.US"), 2, "-dir")
-	wantRefused(t, runCommand(t, "history", "-dir", "", "-from", "2020-01-01", "AAPL.US"), 2, "-dir")
+	wantOnlyMessage(t, runCommand(t, "history", "-from", "2020-01-01", "AAPL.US"), 2, "-dir")
+	wantOnlyMessage(t, runCommand(t, "history", "-dir", "", "-from", "2020-01-01", "AAPL.US"), 2, "-dir")
 }
 
 func TestHistory_CannotStartWhenTheDirectoryIsAFile(t *testing.T) {
@@ -158,14 +158,14 @@ func TestHistory_CannotStartWhenTheDirectoryIsAFile(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "data")
 	writeFiles(t, filepath.Dir(file), map[string]string{"data": "mine"})
 
-	wantRefused(t, runCommand(t, "history", "-dir", file, "-from", "2020-01-01", "AAPL.US"), 4, file)
+	wantOnlyMessage(t, runCommand(t, "history", "-dir", file, "-from", "2020-01-01", "AAPL.US"), 4, file)
 	below := filepath.Join(file, "sub")
-	wantRefused(t, runCommand(t, "history", "-dir", below, "-from", "2020-01-01", "AAPL.US"), 4, below)
+	wantOnlyMessage(t, runCommand(t, "history", "-dir", below, "-from", "2020-01-01", "AAPL.US"), 4, below)
 	if got := snapshot(t, file); got[file] != "mine" {
 		t.Errorf("the file changed: %v", got)
 	}
 }
 
 func TestHistory_HelpIsNotAnError(t *testing.T) {
-	wantRefused(t, runCommand(t, "history", "-h"), 0, "-dir", "-from", "-to", "EODHD_API_TOKEN")
+	wantOnlyMessage(t, runCommand(t, "history", "-h"), 0, "-dir", "-from", "-to", "EODHD_API_TOKEN")
 }

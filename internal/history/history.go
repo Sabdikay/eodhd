@@ -60,12 +60,13 @@ func (d *Downloader) Run(ctx context.Context, req Request) (*Summary, error) {
 	if r.upToDate() {
 		return r.summarize(), nil
 	}
-	if err := r.begin(); err != nil {
-		return r.finish(r.diskError(err)), nil
+	r.markUnfinished()
+	if err := r.writeInitialFiles(); err != nil {
+		return r.finish(r.reportDiskError(err)), nil
 	}
 	stop, err := r.download(ctx)
 	if err != nil {
-		stop = r.diskError(err)
+		stop = r.reportDiskError(err)
 	}
 	return r.finish(stop), nil
 }
@@ -100,7 +101,7 @@ func (r *run) prepare(req Request) error {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return startErrorf("cannot open the directory %s: %v", r.dir, err)
 	}
-	r.manifest, err = loadManifest(r.root)
+	r.manifest, err = loadManifestIfAny(r.root)
 	if err != nil {
 		return startErrorf("cannot read %s: %v\nRepair the file, or use a new directory.", filepath.Join(r.dir, manifestFile), err)
 	}
@@ -117,17 +118,7 @@ func (r *run) prepare(req Request) error {
 	if r.list, err = newTickerList(content, req.Tickers); err != nil {
 		return err
 	}
-	var failedBefore []string
-	for _, ticker := range r.list.tickers {
-		switch {
-		case r.has(ticker):
-		case r.manifest.Tickers[ticker].Status.isFailure():
-			failedBefore = append(failedBefore, ticker)
-		default:
-			r.pending = append(r.pending, ticker)
-		}
-	}
-	r.pending = append(r.pending, failedBefore...)
+	r.pending = r.missingTickersFailedLast()
 	if len(r.pending) > 0 && r.client == nil {
 		return startErrorf("no API token: set the EODHD_API_TOKEN environment variable")
 	}
@@ -163,7 +154,7 @@ func (r *run) settleDates(from, to Date) error {
 		return nil
 	}
 
-	yesterday := dateOf(r.now().UTC()).addDays(-1)
+	yesterday := dateInZoneOf(r.now().UTC()).addDays(-1)
 	if to.IsZero() {
 		to = yesterday
 	}
@@ -180,7 +171,21 @@ func (r *run) settleDates(from, to Date) error {
 	return nil
 }
 
-func (r *run) has(ticker string) bool {
+func (r *run) missingTickersFailedLast() []string {
+	var missing, failedBefore []string
+	for _, ticker := range r.list.tickers {
+		switch {
+		case r.hasIntactFile(ticker):
+		case r.manifest.Tickers[ticker].Status.isFailure():
+			failedBefore = append(failedBefore, ticker)
+		default:
+			missing = append(missing, ticker)
+		}
+	}
+	return append(missing, failedBefore...)
+}
+
+func (r *run) hasIntactFile(ticker string) bool {
 	entry := r.manifest.Tickers[ticker]
 	if entry.Status != StatusOK {
 		return false

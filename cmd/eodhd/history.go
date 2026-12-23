@@ -19,10 +19,10 @@ import (
 
 const (
 	tokenVariable  = "EODHD_API_TOKEN"
-	requestTimeout = 30 * time.Second
+	attemptTimeout = 30 * time.Second
 )
 
-var apiBaseURL string
+var testAPIBaseURL string
 
 const historyUsage = `usage: eodhd history -dir DIR [-from DATE] [-to DATE] [TICKER ...]
 
@@ -44,10 +44,12 @@ func runHistory(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		_, _ = fmt.Fprintf(stderr, "eodhd: %v\n", err)
 		return exitUsage
 	}
-	client, err := newClient(os.Getenv(tokenVariable))
-	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "eodhd: cannot create the API client")
-		return exitNotStarted
+	var client *eodhd.Client
+	if token := strings.TrimSpace(os.Getenv(tokenVariable)); token != "" {
+		if client, err = newClient(token); err != nil {
+			_, _ = fmt.Fprintln(stderr, "eodhd: cannot create the API client")
+			return exitNotStarted
+		}
 	}
 	summary, err := history.New(client, stderr).Run(ctx, req)
 	if err != nil {
@@ -103,13 +105,9 @@ func parseHistoryArgs(args []string, stderr io.Writer) (history.Request, error) 
 }
 
 func newClient(token string) (*eodhd.Client, error) {
-	token = strings.TrimSpace(token)
-	if token == "" {
-		return nil, nil
-	}
-	options := []eodhd.ClientOption{eodhd.SetTimeout(requestTimeout)}
-	if apiBaseURL != "" {
-		options = append(options, eodhd.SetBaseURL(apiBaseURL))
+	options := []eodhd.ClientOption{eodhd.SetTimeout(attemptTimeout)}
+	if testAPIBaseURL != "" {
+		options = append(options, eodhd.SetBaseURL(testAPIBaseURL))
 	}
 	return eodhd.NewClient(token, options...)
 }

@@ -40,7 +40,7 @@ type Summary struct {
 // TickerCounts splits the listed tickers by result. Total is the sum of the others.
 type TickerCounts struct {
 	Total        int `json:"total"`
-	OK           int `json:"ok"`
+	Downloaded   int `json:"ok"`
 	AlreadyHad   int `json:"already_had"`
 	Failed       int `json:"failed"`
 	NotAttempted int `json:"not_attempted"`
@@ -74,8 +74,8 @@ func (s *Summary) JSON() ([]byte, error) { return encodeJSON(s) }
 
 func (r *run) finish(reason StopReason) *Summary {
 	r.settle(reason)
-	if err := r.saveManifest(); err != nil && reason != StopDiskError {
-		r.settle(r.diskError(err))
+	if err := r.saveManifestAndGitignore(); err != nil && reason != StopDiskError {
+		r.settle(r.reportDiskError(err))
 	}
 	return r.summarize()
 }
@@ -119,7 +119,7 @@ func (r *run) summarize() *Summary {
 	held := byStatus[StatusOK]
 	s.Tickers.Total = len(r.list.tickers)
 	s.Tickers.AlreadyHad = len(r.list.tickers) - len(r.pending)
-	s.Tickers.OK = len(held) - s.Tickers.AlreadyHad
+	s.Tickers.Downloaded = len(held) - s.Tickers.AlreadyHad
 	s.Failures = failures(byStatus)
 	for _, failure := range s.Failures {
 		s.Tickers.Failed += failure.Count
@@ -131,7 +131,7 @@ func (r *run) summarize() *Summary {
 	return s
 }
 
-var hints = []struct {
+var hintsInOutputOrder = []struct {
 	kind TickerStatus
 	text string
 }{
@@ -146,7 +146,7 @@ var hints = []struct {
 
 func failures(byStatus map[TickerStatus][]string) []Failure {
 	groups := []Failure{}
-	for _, hint := range hints {
+	for _, hint := range hintsInOutputOrder {
 		if failed := byStatus[hint.kind]; len(failed) > 0 {
 			groups = append(groups, Failure{Kind: hint.kind, Count: len(failed), Sample: sample(failed), Hint: hint.text})
 		}
@@ -157,7 +157,7 @@ func failures(byStatus map[TickerStatus][]string) []Failure {
 var stopAdvice = map[StopReason]string{
 	StopBadKey:       "The API refused the token. Set EODHD_API_TOKEN to a valid token, then run the command again to continue.",
 	StopQuotaSpent:   "The API plan has no calls left. Wait until the quota resets or raise it, then run the command again to continue.",
-	StopUpstreamDown: "The last " + strconv.Itoa(maxFaultsInARow) + " tickers all failed in the network or the API. Check the connection, wait a few minutes, then run the command again to continue. If the same tickers fail every time, remove them from tickers.txt.",
+	StopUpstreamDown: "The last " + strconv.Itoa(maxUpstreamFaultsInARow) + " tickers all failed in the network or the API. Check the connection, wait a few minutes, then run the command again to continue. If the same tickers fail every time, remove them from tickers.txt.",
 	StopDiskError:    "A file could not be written. The message on stderr names the file and the reason. Free some space or correct the permissions, then run the command again to continue.",
 	StopCancelled:    "The run was cancelled. Run the command again to continue.",
 }

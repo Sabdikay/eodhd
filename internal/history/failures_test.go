@@ -84,7 +84,7 @@ func TestRun_RecordsEachKindOfFailureAndGoesOn(t *testing.T) {
 			if summary.Status != "partial" || summary.StopReason != "" {
 				t.Errorf("status = %q, stop_reason = %q; want partial without a reason", summary.Status, summary.StopReason)
 			}
-			if want := (TickerCounts{Total: 3, OK: 2, Failed: 1}); summary.Tickers != want {
+			if want := (TickerCounts{Total: 3, Downloaded: 2, Failed: 1}); summary.Tickers != want {
 				t.Errorf("tickers = %+v, want %+v", summary.Tickers, want)
 			}
 			if len(summary.Failures) != 1 || summary.Failures[0].Kind != tc.want || summary.Failures[0].Count != 1 ||
@@ -257,7 +257,7 @@ func TestRun_TheSummaryStaysShort(t *testing.T) {
 
 	summary := mustRun(t, d, Request{Dir: dir, From: ptr("2020-01-01")})
 
-	if want := (TickerCounts{Total: failing + late, OK: late, Failed: failing}); summary.Tickers != want {
+	if want := (TickerCounts{Total: failing + late, Downloaded: late, Failed: failing}); summary.Tickers != want {
 		t.Errorf("tickers = %+v, want %+v", summary.Tickers, want)
 	}
 	if len(summary.Failures) != len(kinds) || len(summary.StartsLate.Sample) != 5 || len(summary.LastDate.Sample) != 5 {

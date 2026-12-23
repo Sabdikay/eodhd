@@ -50,18 +50,16 @@ func classifyStatusCode(code int) result {
 }
 
 func (r *run) checkBars(bars []*eodhd.Ohlcv) result {
-	if n := len(bars); n > 0 && bars[n-1] != nil && *bars[n-1] == (eodhd.Ohlcv{}) {
-		bars = bars[:n-1]
-	}
+	bars = dropFreePlanWarningRow(bars)
 	if len(bars) == 0 {
 		return result{status: StatusEmpty}
 	}
 	var previous Date
 	for _, bar := range bars {
-		if bar == nil || bar.ParseDate() != nil || bar.Close == 0 || bar.AdjClose == 0 {
+		if bar == nil || bar.ParseDate() != nil || lacksPrice(bar) {
 			return result{status: StatusBadData}
 		}
-		date := dateOf(*bar.DateParsed)
+		date := dateInZoneOf(*bar.DateParsed)
 		if !date.after(previous) || r.manifest.From.after(date) || date.after(r.manifest.To) {
 			return result{status: StatusBadData}
 		}
@@ -70,8 +68,20 @@ func (r *run) checkBars(bars []*eodhd.Ohlcv) result {
 	return result{status: StatusOK, bars: bars}
 }
 
+func dropFreePlanWarningRow(bars []*eodhd.Ohlcv) []*eodhd.Ohlcv {
+	last := len(bars) - 1
+	if last >= 0 && bars[last] != nil && *bars[last] == (eodhd.Ohlcv{}) {
+		return bars[:last]
+	}
+	return bars
+}
+
+func lacksPrice(bar *eodhd.Ohlcv) bool { return bar.Close == 0 || bar.AdjClose == 0 }
+
+const statusUnrecorded TickerStatus = ""
+
 func (s TickerStatus) isFailure() bool {
-	return s != "" && s != StatusOK && s != StatusNotAttempted
+	return s != statusUnrecorded && s != StatusOK && s != StatusNotAttempted
 }
 
 func (s TickerStatus) upstreamFault() bool {

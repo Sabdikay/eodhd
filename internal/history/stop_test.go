@@ -34,7 +34,7 @@ func TestRun_StopsWhenTheAPIRefusesEveryRequest(t *testing.T) {
 			if summary.Status != "stopped" || summary.StopReason != want.reason {
 				t.Errorf("status = %q, stop_reason = %q; want stopped, %s", summary.Status, summary.StopReason, want.reason)
 			}
-			if counts := (TickerCounts{Total: 4, OK: 1, Failed: 1, NotAttempted: 2}); summary.Tickers != counts {
+			if counts := (TickerCounts{Total: 4, Downloaded: 1, Failed: 1, NotAttempted: 2}); summary.Tickers != counts {
 				t.Errorf("tickers = %+v, want %+v", summary.Tickers, counts)
 			}
 			if len(summary.Failures) != 1 || summary.Failures[0].Kind != "not_found" {
@@ -172,7 +172,7 @@ func TestRun_TickersThatFailedBeforeComeLast(t *testing.T) {
 	if got := slices.Compact(api.requested()); !slices.Equal(got, want) {
 		t.Errorf("requested %v, want %v", got, want)
 	}
-	if want := (TickerCounts{Total: 12, OK: 2, Failed: 10}); summary.Tickers != want {
+	if want := (TickerCounts{Total: 12, Downloaded: 2, Failed: 10}); summary.Tickers != want {
 		t.Errorf("tickers = %+v, want %+v", summary.Tickers, want)
 	}
 }

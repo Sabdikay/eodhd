@@ -55,11 +55,15 @@ func newHeldAPI(t *testing.T) *heldAPI {
 		_, _ = fmt.Fprintf(w, `[{"date":"2020-01-02","open":1,"high":1,"low":1,"close":1.5,"adjusted_close":%d.25,"volume":7}]`, ticker[1])
 	}))
 	t.Cleanup(api.server.Close)
-	api.bin = buildBinary(t, "-ldflags", "-X main.apiBaseURL="+api.server.URL+"/api")
+	api.bin = buildBinary(t, "-ldflags", "-X main.testAPIBaseURL="+api.server.URL+"/api")
 	return api
 }
 
-func (api *heldAPI) next(ticker string, hold bool) <-chan struct{} {
+func (api *heldAPI) holdNext(ticker string) <-chan struct{} { return api.arrival(ticker, true) }
+
+func (api *heldAPI) answerNext(ticker string) <-chan struct{} { return api.arrival(ticker, false) }
+
+func (api *heldAPI) arrival(ticker string, hold bool) <-chan struct{} {
 	api.mu.Lock()
 	defer api.mu.Unlock()
 	api.awaited, api.hold, api.arrived = ticker, hold, make(chan struct{})
@@ -145,7 +149,7 @@ func TestBinary_ASignalLeavesADatasetThatTheSameCommandFinishes(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "data")
 			var stdout, stderr bytes.Buffer
 			cmd := api.command(&stdout, &stderr, dir)
-			held := api.next("TD.US", true)
+			held := api.holdNext("TD.US")
 			if err := cmd.Start(); err != nil {
 				t.Fatal(err)
 			}
@@ -194,7 +198,7 @@ func TestBinary_ASignalLeavesADatasetThatTheSameCommandFinishes(t *testing.T) {
 func TestBinary_AKillAtAnyMomentCostsAtMostOneRequest(t *testing.T) {
 	api := newHeldAPI(t)
 	uninterrupted := filepath.Join(t.TempDir(), "data")
-	first := api.next("TA.US", false)
+	first := api.answerNext("TA.US")
 	started := make(chan time.Time, 1)
 	go func() { <-first; started <- time.Now() }()
 	if got := api.run(t, uninterrupted); got.code != 0 {
@@ -210,7 +214,7 @@ func TestBinary_AKillAtAnyMomentCostsAtMostOneRequest(t *testing.T) {
 		dir := filepath.Join(t.TempDir(), "data")
 		var stdout, stderr bytes.Buffer
 		cmd := api.command(&stdout, &stderr, dir)
-		first := api.next("TA.US", false)
+		first := api.answerNext("TA.US")
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)
 		}
@@ -254,7 +258,7 @@ func TestBinary_ASecondSignalEndsAHangingRun(t *testing.T) {
 	var stderr bytes.Buffer
 	cmd := api.command(nil, &stderr, dir)
 	cmd.Stdout = writer
-	held := api.next("TA.US", true)
+	held := api.holdNext("TA.US")
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}

@@ -63,7 +63,7 @@ func TestRun_CancellingIsNotANetworkFailure(t *testing.T) {
 			if got := api.requested(); !slices.Equal(got, []string{"A.US", "B.US"}) {
 				t.Errorf("requested %v, want the run to end at B.US", got)
 			}
-			wantCancelled(t, summary, dir, TickerCounts{Total: 3, OK: 1, NotAttempted: 2})
+			wantCancelled(t, summary, dir, TickerCounts{Total: 3, Downloaded: 1, NotAttempted: 2})
 			m := readManifest(t, dir)
 			if m.Tickers["A.US"].Status != "ok" || m.Tickers["B.US"].Status != "not_attempted" || m.Tickers["C.US"].Status != "not_attempted" {
 				t.Errorf("manifest = %+v, want A.US ok and the others not attempted", m)
@@ -90,8 +90,8 @@ func TestRun_CancellingWhileATickerIsSavedKeepsTheTicker(t *testing.T) {
 		counts TickerCounts
 		later  []string
 	}{
-		"between two tickers": {"A.US", TickerCounts{Total: 3, OK: 1, NotAttempted: 2}, []string{"B.US", "C.US"}},
-		"the last ticker":     {"C.US", TickerCounts{Total: 3, OK: 3}, nil},
+		"between two tickers": {"A.US", TickerCounts{Total: 3, Downloaded: 1, NotAttempted: 2}, []string{"B.US", "C.US"}},
+		"the last ticker":     {"C.US", TickerCounts{Total: 3, Downloaded: 3}, nil},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

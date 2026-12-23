@@ -20,7 +20,7 @@ import (
 
 const price = "8642.13579"
 
-func oneRow(w http.ResponseWriter, r *http.Request) {
+func oneRowEchoingToken(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Echo", r.URL.String())
 	_, _ = fmt.Fprintf(w, `[{"date":"2020-01-02","open":%[1]s,"high":%[1]s,"low":%[1]s,"close":%[1]s,"adjusted_close":%[1]s,"volume":1,"url":%[2]q}]`,
 		price, r.URL.String())
@@ -47,7 +47,7 @@ func TestHistory_PrintsOneJSONObjectForACompleteDataset(t *testing.T) {
 		if got := r.URL.Query().Get("api_token"); got != testToken {
 			t.Errorf("api_token = %q", got)
 		}
-		oneRow(w, r)
+		oneRowEchoingToken(w, r)
 	})
 	dir := filepath.Join(t.TempDir(), "data")
 
@@ -110,7 +110,7 @@ func TestHistory_FailedTickersGiveExitCode3(t *testing.T) {
 		"DATE.US": func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = fmt.Fprintf(w, `[{"date":%q,"close":1,"adjusted_close":1}]`, testToken)
 		},
-		"GOOD.US": oneRow,
+		"GOOD.US": oneRowEchoingToken,
 	}
 	serve(t, func(w http.ResponseWriter, r *http.Request) { replies[path.Base(r.URL.Path)](w, r) })
 	dir := filepath.Join(t.TempDir(), "data")
@@ -145,9 +145,10 @@ func TestHistory_AStoppedRunGivesExitCode1(t *testing.T) {
 }
 
 func TestHistory_ADiskErrorGivesExitCode1AndTheSummary(t *testing.T) {
-	serve(t, oneRow)
+	serve(t, oneRowEchoingToken)
 	dir := filepath.Join(t.TempDir(), "data")
-	writeFiles(t, dir, map[string]string{"csv/AAPL.US.csv/x": ""})
+	directoryInPlaceOfCSV := map[string]string{"csv/AAPL.US.csv/x": ""}
+	writeFiles(t, dir, directoryInPlaceOfCSV)
 
 	got := runCommand(t, "history", "-dir", dir, "-from", "2020-01-01", "AAPL.US")
 
@@ -199,9 +200,9 @@ func TestNewClient_LimitsEachAttemptToThirtySeconds(t *testing.T) {
 }
 
 func TestBinary_DownloadsADataset(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(oneRow))
+	srv := httptest.NewServer(http.HandlerFunc(oneRowEchoingToken))
 	defer srv.Close()
-	bin := buildBinary(t, "-ldflags", "-X main.apiBaseURL="+srv.URL+"/api")
+	bin := buildBinary(t, "-ldflags", "-X main.testAPIBaseURL="+srv.URL+"/api")
 	t.Setenv("EODHD_API_TOKEN", testToken)
 	parent := t.TempDir()
 
@@ -244,7 +245,7 @@ func TestBinary_DoesNotLogWhatTheServerSends(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}))
 	defer srv.Close()
-	bin := buildBinary(t, "-ldflags", "-X main.apiBaseURL="+srv.URL+"/api")
+	bin := buildBinary(t, "-ldflags", "-X main.testAPIBaseURL="+srv.URL+"/api")
 	t.Setenv("EODHD_API_TOKEN", testToken)
 
 	var stderr strings.Builder

@@ -74,7 +74,7 @@ func newManifest(from, to Date) *manifest {
 	return &manifest{Version: manifestVersion, From: from, To: to, Tickers: map[string]tickerEntry{}}
 }
 
-func loadManifest(root *os.Root) (*manifest, error) {
+func loadManifestIfAny(root *os.Root) (*manifest, error) {
 	content, err := readFile(root, manifestFile)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -103,7 +103,7 @@ func (m *manifest) save(root *os.Root) error {
 	if err != nil {
 		return err
 	}
-	return writeFile(root, manifestFile, content)
+	return replaceFile(root, manifestFile, content)
 }
 
 func encodeJSON(v any) ([]byte, error) {

@@ -39,8 +39,12 @@ func main() {
 	log.SetOutput(io.Discard)
 	// Windows has no SIGTERM. Go sends it there when the console closes.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	context.AfterFunc(ctx, stop)
+	letSecondSignalKill(ctx, stop)
 	os.Exit(run(ctx, os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func letSecondSignalKill(ctx context.Context, stopCatching context.CancelFunc) {
+	context.AfterFunc(ctx, stopCatching)
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {

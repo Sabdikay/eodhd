@@ -26,6 +26,8 @@ const gitignoreContent = "*\n"
 
 const tempFileMaxAge = time.Hour
 
+func newTempFileName(final string) string { return "." + final + "." + rand.Text() + ".tmp" }
+
 var tempFilePattern = regexp.MustCompile(`^\.(.+)\.[A-Za-z0-9]+\.tmp$`)
 
 func csvName(ticker string) string { return ticker + csvSuffix }
@@ -90,10 +92,10 @@ func removeOldTempFiles(root *os.Root, now time.Time) {
 	}
 }
 
-func writeFile(root *os.Root, name string, content []byte) error {
+func replaceFile(root *os.Root, name string, content []byte) error {
 	dir, base := path.Split(name)
-	temp := dir + "." + base + "." + rand.Text() + ".tmp"
-	err := writeNewFile(root, temp, content)
+	temp := dir + newTempFileName(base)
+	err := createSyncedFile(root, temp, content)
 	if err == nil {
 		err = root.Rename(temp, name)
 	}
@@ -104,7 +106,7 @@ func writeFile(root *os.Root, name string, content []byte) error {
 	return nil
 }
 
-func writeNewFile(root *os.Root, name string, content []byte) error {
+func createSyncedFile(root *os.Root, name string, content []byte) error {
 	file, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return err
