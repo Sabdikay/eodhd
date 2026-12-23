@@ -6,9 +6,11 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -84,31 +86,96 @@ func TestHistory_PrintsOneJSONObjectForACompleteDataset(t *testing.T) {
 	}
 }
 
-func TestHistory_AFailedTickerEndsTheRunWithoutJSON(t *testing.T) {
+// summaryOf reads the part of the summary that every caller acts on.
+func summaryOf(t *testing.T, got result) (status, stopReason string, failures map[string]int) {
+	t.Helper()
+	var summary struct {
+		Status     string
+		StopReason string `json:"stop_reason"`
+		Failures   []struct {
+			Kind  string
+			Count int
+		}
+	}
+	if err := json.Unmarshal([]byte(got.stdout), &summary); err != nil {
+		t.Fatalf("stdout is not one JSON object: %v\n%s\nstderr: %s", err, got.stdout, got.stderr)
+	}
+	failures = map[string]int{}
+	for _, failure := range summary.Failures {
+		failures[failure.Kind] = failure.Count
+	}
+	return summary.Status, summary.StopReason, failures
+}
+
+// Each reply repeats the token, as a server that echoes the request would.
+func TestHistory_FailedTickersGiveExitCode3(t *testing.T) {
 	replies := map[string]http.HandlerFunc{
-		"error status": func(w http.ResponseWriter, r *http.Request) { http.Error(w, r.URL.String(), http.StatusForbidden) },
-		"not JSON":     func(w http.ResponseWriter, r *http.Request) { _, _ = fmt.Fprint(w, "<html>", r.URL) },
-		"wrong type":   func(w http.ResponseWriter, r *http.Request) { _, _ = fmt.Fprintf(w, "%q", r.URL.String()) },
-		"token as a date": func(w http.ResponseWriter, _ *http.Request) {
+		"STATUS.US": func(w http.ResponseWriter, r *http.Request) { http.Error(w, r.URL.String(), http.StatusForbidden) },
+		"HTML.US":   func(w http.ResponseWriter, r *http.Request) { _, _ = fmt.Fprint(w, "<html>", r.URL) },
+		"TYPE.US":   func(w http.ResponseWriter, r *http.Request) { _, _ = fmt.Fprintf(w, "%q", r.URL.String()) },
+		"DATE.US": func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = fmt.Fprintf(w, `[{"date":%q,"close":1,"adjusted_close":1}]`, testToken)
 		},
-		"redirect that fails": func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Location", "http://127.0.0.1:1/"+testToken+"?"+r.URL.RawQuery)
-			w.WriteHeader(http.StatusFound)
-		},
-		"connection closed": func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) },
+		"GOOD.US": oneRow,
 	}
-	for name, reply := range replies {
-		t.Run(name, func(t *testing.T) {
-			serve(t, reply)
+	serve(t, func(w http.ResponseWriter, r *http.Request) { replies[path.Base(r.URL.Path)](w, r) })
+	dir := filepath.Join(t.TempDir(), "data")
+
+	got := runCommand(t, "history", "-dir", dir, "-from", "2020-01-01", "STATUS.US", "HTML.US", "TYPE.US", "DATE.US", "GOOD.US")
+
+	status, reason, failures := summaryOf(t, got)
+	if got.code != 3 || status != "partial" || reason != "" {
+		t.Errorf("exit code = %d, status = %q, stop_reason = %q; want 3, partial and no reason", got.code, status, reason)
+	}
+	if want := map[string]int{"not_entitled": 1, "bad_data": 3}; !maps.Equal(failures, want) {
+		t.Errorf("failures = %v, want %v", failures, want)
+	}
+	wantNoSecrets(t, got, dir)
+}
+
+func TestHistory_AStoppedRunGivesExitCode1(t *testing.T) {
+	for code, want := range map[int]string{401: "bad_key", 402: "quota_spent"} {
+		t.Run(want, func(t *testing.T) {
+			serve(t, func(w http.ResponseWriter, r *http.Request) { http.Error(w, r.URL.String(), code) })
 			dir := filepath.Join(t.TempDir(), "data")
 
-			got := runCommand(t, "history", "-dir", dir, "-from", "2020-01-01", "AAPL.US")
+			got := runCommand(t, "history", "-dir", dir, "-from", "2020-01-01", "AAPL.US", "MSFT.US")
 
-			wantRefused(t, got, 1, "AAPL.US")
+			status, reason, failures := summaryOf(t, got)
+			if got.code != 1 || status != "stopped" || reason != want || len(failures) > 0 {
+				t.Errorf("exit code = %d, status = %q, stop_reason = %q, failures = %v; want 1, stopped, %s and none", got.code, status, reason, failures, want)
+			}
 			wantNoSecrets(t, got, dir)
 		})
 	}
+}
+
+// This is the one test that waits as long as a user does. The client's error
+// for the failed redirect names a URL with the token in its path.
+func TestHistory_RetriesANetworkFailureAfterOneAndThreeSeconds(t *testing.T) {
+	var arrived []time.Time
+	serve(t, func(w http.ResponseWriter, r *http.Request) {
+		arrived = append(arrived, time.Now())
+		w.Header().Set("Location", "http://127.0.0.1:1/"+testToken+"?"+r.URL.RawQuery)
+		w.WriteHeader(http.StatusFound)
+	})
+	dir := filepath.Join(t.TempDir(), "data")
+
+	got := runCommand(t, "history", "-dir", dir, "-from", "2020-01-01", "AAPL.US")
+
+	if _, _, failures := summaryOf(t, got); got.code != 3 || failures["network"] != 1 {
+		t.Errorf("exit code = %d, failures = %v; want 3 and one network failure", got.code, failures)
+	}
+	if len(arrived) != 3 {
+		t.Fatalf("the server got %d requests, want 3", len(arrived))
+	}
+	// There is no upper limit, because a refused connection is slow on Windows.
+	for i, want := range []time.Duration{time.Second, 3 * time.Second} {
+		if waited := arrived[i+1].Sub(arrived[i]); waited < want {
+			t.Errorf("wait before retry %d = %s, want at least %s", i+1, waited, want)
+		}
+	}
+	wantNoSecrets(t, got, dir)
 }
 
 // The client offers no way to read its timeout back, and waiting for it would

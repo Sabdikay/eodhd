@@ -35,13 +35,15 @@ type Downloader struct {
 	client *eodhd.Client
 	log    io.Writer
 	now    func() time.Time
+	// retryWaits holds the wait before each retry of a network failure.
+	retryWaits []time.Duration
 }
 
 // New returns a Downloader that sends its requests with client and writes
 // progress to log. A nil client means that there is no API token. It is enough
 // for a dataset that is already complete.
 func New(client *eodhd.Client, log io.Writer) *Downloader {
-	return &Downloader{client: client, log: log, now: time.Now}
+	return &Downloader{client: client, log: log, now: time.Now, retryWaits: []time.Duration{time.Second, 3 * time.Second}}
 }
 
 // Run downloads what the dataset does not hold yet and describes the result.
@@ -56,10 +58,11 @@ func (d *Downloader) Run(ctx context.Context, req Request) (*Summary, error) {
 	if err := r.begin(); err != nil {
 		return nil, err
 	}
-	if err := r.download(ctx); err != nil {
+	stop, err := r.download(ctx)
+	if err != nil {
 		return nil, err
 	}
-	return r.finish()
+	return r.finish(stop)
 }
 
 // run is the state of one call to Run.

@@ -83,15 +83,15 @@ func TestRun_FetchesOnlyWhatIsMissing(t *testing.T) {
 	}
 }
 
-func TestRun_ResumesAnUnfinishedRunWithItsDates(t *testing.T) {
+func TestRun_ALaterRunKeepsTheDatesAndRetriesTheFailures(t *testing.T) {
 	api := newFakeAPI(t)
 	beforeMidnight := time.Date(2021, 3, 4, 23, 59, 0, 0, time.UTC)
 	d, _ := newDownloader(t, api, beforeMidnight)
 	ok := api.reply
-	api.reply = failOn("B.US", ok)
-	dir := filepath.Join(t.TempDir(), "data")
-	if _, err := d.Run(t.Context(), Request{Dir: dir, From: ptr("2020-01-01"), Tickers: []string{"A.US", "B.US"}}); err == nil {
-		t.Fatal("the first run succeeded, want it to fail at B.US")
+	api.reply = replies(map[string]func(http.ResponseWriter){"B.US": status(404)})
+	dir := newDataset(t, d, "A.US", "B.US")
+	if m := readManifest(t, dir); m.Status != "partial" {
+		t.Fatalf("status after the first run = %q, want partial", m.Status)
 	}
 	api.requested()
 
@@ -108,6 +108,9 @@ func TestRun_ResumesAnUnfinishedRunWithItsDates(t *testing.T) {
 	}
 	if got := api.requested(); !slices.Equal(got, []string{"B.US"}) {
 		t.Errorf("requested %v, want only B.US", got)
+	}
+	if summary.Status != "complete" || summary.Tickers != (TickerCounts{Total: 2, OK: 1, AlreadyHad: 1}) || len(summary.Failures) > 0 {
+		t.Errorf("summary = %+v, want a complete dataset without failures", summary)
 	}
 	// The dataset's own dates may be repeated.
 	mustRun(t, d, Request{Dir: dir, From: ptr("2020-01-01"), To: ptr("2021-03-03")})
@@ -189,12 +192,19 @@ func gitignoreIn(t *testing.T, dir string) string {
 	return string(content)
 }
 
-func failOn(ticker string, reply func(http.ResponseWriter, string)) func(http.ResponseWriter, string) {
-	return func(w http.ResponseWriter, requested string) {
-		if requested == ticker {
-			http.Error(w, "no", http.StatusNotFound)
-			return
-		}
-		reply(w, requested)
+func TestRun_RemovingABadTickerCompletesTheDataset(t *testing.T) {
+	api := newFakeAPI(t)
+	d, _ := newDownloader(t, api, testNow)
+	api.reply = replies(map[string]func(http.ResponseWriter){"BAD.US": status(404)})
+	dir := newDataset(t, d, "A.US", "BAD.US")
+	writeText(t, "A.US\n", dir, "tickers.txt")
+
+	summary := mustRun(t, New(nil, io.Discard), Request{Dir: dir})
+
+	if summary.Status != "complete" || summary.Tickers != (TickerCounts{Total: 1, AlreadyHad: 1}) || len(summary.Failures) > 0 {
+		t.Errorf("summary = %+v, want a complete dataset without failures", summary)
+	}
+	if m := readManifest(t, dir); m.Status != "complete" || m.Tickers["BAD.US"].Status != "not_found" {
+		t.Errorf("manifest = %+v, want complete, with the entry of BAD.US kept", m)
 	}
 }

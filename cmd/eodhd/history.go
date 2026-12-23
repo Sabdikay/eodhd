@@ -31,8 +31,9 @@ var apiBaseURL string
 const historyUsage = `usage: eodhd history -dir DIR [-from DATE] [-to DATE] [TICKER ...]
 
 Downloads the daily prices of every ticker in DIR/tickers.txt to DIR/csv, one
-file and one API call per ticker, and prints a JSON summary. To resume, run the
-same command again. The API token comes from ` + tokenVariable + `.
+file and one API call per ticker, and prints a JSON summary. To resume, or to
+retry the tickers that failed, run the same command again. The API token comes
+from ` + tokenVariable + `.
 
   TICKER
 	CODE.EXCHANGE, such as AAPL.US; added to DIR/tickers.txt if not listed there
@@ -56,7 +57,7 @@ func runHistory(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	summary, err := history.New(client, stderr).Run(ctx, req)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "eodhd: %v\n", err)
-		return exitCode(err)
+		return errorExitCode(err)
 	}
 	output, err := summary.JSON()
 	if err == nil {
@@ -64,9 +65,9 @@ func runHistory(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "eodhd: cannot print the summary: %v\n", err)
-		return exitFailed
+		return exitStopped
 	}
-	return exitOK
+	return summaryExitCode(summary)
 }
 
 // parseHistoryArgs reads the flags and tickers. It writes the usage to stderr
@@ -121,12 +122,23 @@ func newClient(token string) (*eodhd.Client, error) {
 	return eodhd.NewClient(token, options...)
 }
 
-func exitCode(err error) int {
+func summaryExitCode(summary *history.Summary) int {
+	switch summary.Status {
+	case history.DatasetComplete:
+		return exitOK
+	case history.DatasetPartial:
+		return exitPartial
+	default:
+		return exitStopped
+	}
+}
+
+func errorExitCode(err error) int {
 	if _, ok := errors.AsType[*history.InputError](err); ok {
 		return exitUsage
 	}
 	if _, ok := errors.AsType[*history.StartError](err); ok {
 		return exitNotStarted
 	}
-	return exitFailed
+	return exitStopped
 }

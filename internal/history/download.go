@@ -6,6 +6,7 @@ package history
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -19,7 +20,12 @@ const (
 	csvHeader = "ticker,date,open,high,low,close,adjusted_close,volume\n"
 	// progressInterval is the shortest time between two progress lines.
 	progressInterval = 10 * time.Second
+	// maxFaultsInARow is how many tickers in a row may fail in the network or
+	// the API before the run ends.
+	maxFaultsInARow = 10
 )
+
+var errCancelled = errors.New("the run was cancelled")
 
 // begin makes the first writes of the run. Afterwards the manifest says that
 // the run is unfinished, which stays true if the process is killed.
@@ -69,23 +75,38 @@ func (r *run) createDir() error {
 	return err
 }
 
-// download fetches the pending tickers one at a time.
-func (r *run) download(ctx context.Context) error {
+// download fetches the pending tickers one at a time and records each result.
+// If going on is pointless, it returns early with the reason. The caller then
+// has to save the manifest.
+func (r *run) download(ctx context.Context) (StopReason, error) {
 	reported := r.now()
+	faultsInARow := 0
 	for i, ticker := range r.pending {
-		bars, err := r.fetch(ctx, ticker)
-		if status := classify(bars, err); status != StatusOK {
-			// The client's error is not shown: it can hold the reply, and a
-			// server may have put the token in there.
-			return fmt.Errorf("%s could not be downloaded, so the run ended early", ticker)
-		}
-		entry, err := r.store(ticker, bars)
+		res, err := r.fetch(ctx, ticker)
 		if err != nil {
-			return err
+			return "", err
+		}
+		if res.stop != "" {
+			return res.stop, nil
+		}
+		entry := tickerEntry{Status: res.status}
+		if res.status == StatusOK {
+			if entry, err = r.store(ticker, res.bars); err != nil {
+				return "", err
+			}
 		}
 		r.manifest.Tickers[ticker] = entry
+
+		if res.status.upstreamFault() {
+			faultsInARow++
+		} else {
+			faultsInARow = 0
+		}
+		if faultsInARow == maxFaultsInARow {
+			return StopUpstreamDown, nil
+		}
 		if err := r.manifest.save(r.root); err != nil {
-			return err
+			return "", err
 		}
 		if now := r.now(); now.Sub(reported) >= progressInterval {
 			reported = now
@@ -93,30 +114,46 @@ func (r *run) download(ctx context.Context) error {
 			_, _ = fmt.Fprintf(r.log, "%d of %d tickers done\n", total-len(r.pending)+i+1, total)
 		}
 	}
-	return nil
+	return "", nil
 }
 
-// fetch asks the API for a ticker's bars. It asks for JSON because the client
+// fetch requests a ticker's bars and judges the reply. It tries again after a
+// network failure, which the client does not do itself. It returns an error
+// only if ctx is done.
+func (r *run) fetch(ctx context.Context, ticker string) (result, error) {
+	for attempt := 0; ; attempt++ {
+		bars, err := r.request(ctx, ticker)
+		// This tests the run's context and not the error, because a request
+		// that timed out also matches context.DeadlineExceeded.
+		if err != nil && ctx.Err() != nil {
+			return result{}, errCancelled
+		}
+		res := r.classify(bars, err)
+		if res.status != StatusNetwork || attempt == len(r.retryWaits) {
+			return res, nil
+		}
+		// If ctx ends the wait, the next request fails at once.
+		wait(ctx, r.retryWaits[attempt])
+	}
+}
+
+// wait returns after d, or as soon as ctx is done.
+func wait(ctx context.Context, d time.Duration) {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+	case <-timer.C:
+	}
+}
+
+// request asks the API for a ticker's bars. It asks for JSON because the client
 // reads an HTML page as CSV with no rows, and reports no error.
-func (r *run) fetch(ctx context.Context, ticker string) ([]*eodhd.Ohlcv, error) {
+func (r *run) request(ctx context.Context, ticker string) ([]*eodhd.Ohlcv, error) {
 	code, exchange, _ := strings.Cut(ticker, ".")
 	from, to := r.manifest.From.midnight, r.manifest.To.midnight
 	bars, _, err := r.client.OhlcvService.GetOhlcv(ctx, code, &exchange, eodhd.GetFormatJson(), &from, &to)
 	return bars, err
-}
-
-// classify decides what the reply to one ticker's request means. For StatusOK,
-// bars is not empty and every bar has its DateParsed set.
-func classify(bars []*eodhd.Ohlcv, err error) TickerStatus {
-	if err != nil || len(bars) == 0 {
-		return StatusNotAttempted
-	}
-	for _, bar := range bars {
-		if bar == nil || bar.ParseDate() != nil {
-			return StatusNotAttempted
-		}
-	}
-	return StatusOK
 }
 
 // store writes the bars of a ticker that is StatusOK and returns its manifest entry.

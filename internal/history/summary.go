@@ -4,8 +4,11 @@
 package history
 
 import (
+	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -15,8 +18,6 @@ const (
 	// lateStartDays is how long after From a first bar may come before the
 	// ticker counts as starting late. Weekends and holidays need a few days.
 	lateStartDays = 10
-
-	nextComplete = "Nothing is left to download. For newer prices or other dates, copy tickers.txt to a new directory and run the command there."
 )
 
 // Summary describes the dataset after a run, for a program to read. It covers
@@ -80,14 +81,24 @@ type LastDate struct {
 func (s *Summary) JSON() ([]byte, error) { return encodeJSON(s) }
 
 // finish ends the run: it settles the dataset status, saves the manifest and
-// describes the result.
-func (r *run) finish() (*Summary, error) {
-	r.manifest.Status = DatasetComplete
+// describes the result. The reason is empty if the run reached the end of the list.
+func (r *run) finish(reason StopReason) (*Summary, error) {
+	r.manifest.StopReason = reason
+	switch {
+	case reason != "":
+		r.manifest.Status = DatasetStopped
+	case slices.ContainsFunc(r.pending, r.failed):
+		r.manifest.Status = DatasetPartial
+	default:
+		r.manifest.Status = DatasetComplete
+	}
 	if err := r.manifest.save(r.root); err != nil {
 		return nil, err
 	}
 	return r.summarize(), nil
 }
+
+func (r *run) failed(ticker string) bool { return r.manifest.Tickers[ticker].Status != StatusOK }
 
 // summarize describes the dataset as the manifest records it now.
 func (r *run) summarize() *Summary {
@@ -98,29 +109,79 @@ func (r *run) summarize() *Summary {
 		To:            r.manifest.To,
 		CSVGlob:       filepath.Join(r.dir, csvDir, "*"+csvSuffix),
 		ManifestPath:  filepath.Join(r.dir, manifestFile),
-		Failures:      []Failure{},
 		UnlistedFiles: r.countUnlistedFiles(),
-		Next:          nextComplete,
 		Notes: []string{
 			"open, high, low and close are raw; adjusted_close reflects splits and dividends; volume reflects splits",
 			"missing days inside a series are not detected",
 		},
 	}
 
-	var held []string // the listed tickers that are ok, in list order
+	byStatus := map[TickerStatus][]string{} // the listed tickers, in list order
 	for _, ticker := range r.list.tickers {
-		if entry := r.manifest.Tickers[ticker]; entry.Status == StatusOK {
-			held = append(held, ticker)
-			s.Rows += entry.Rows
-			s.Bytes += entry.Bytes
-		}
+		entry := r.manifest.Tickers[ticker]
+		byStatus[entry.Status] = append(byStatus[entry.Status], ticker)
+		s.Rows += entry.Rows
+		s.Bytes += entry.Bytes
 	}
+	held := byStatus[StatusOK]
 	s.Tickers.Total = len(r.list.tickers)
 	s.Tickers.AlreadyHad = len(r.list.tickers) - len(r.pending)
 	s.Tickers.OK = len(held) - s.Tickers.AlreadyHad
+	s.Failures = failures(byStatus)
+	for _, failure := range s.Failures {
+		s.Tickers.Failed += failure.Count
+	}
+	s.Tickers.NotAttempted = len(byStatus[StatusNotAttempted])
+	s.Next = nextStep(s.Status, s.StopReason, s.Tickers.Failed)
 	s.StartsLate = r.startsLate(held)
 	s.LastDate = r.lastDate(held)
 	return s
+}
+
+// hints says what to do about each kind of failure. Its order is the order of
+// the failures in a Summary.
+var hints = []struct {
+	kind TickerStatus
+	text string
+}{
+	{StatusNotFound, "Check the code and the exchange. Share classes look like BRK-B.US"},
+	{StatusNotEntitled, "The API plan does not include these tickers. Change the plan, or remove them from tickers.txt"},
+	{StatusEmpty, "There are no prices in this date range. The ticker may have a new name"},
+	{StatusBadData, "The reply was not readable, or held a wrong date or a zero price. If it happens again, remove the ticker from tickers.txt"},
+	{StatusRateLimited, "The API refused too many requests. Wait a few minutes, then run the command again"},
+	{StatusUpstreamError, "The API answered with an error. Run the command again later"},
+	{StatusNetwork, "Run the command again"},
+}
+
+// failures groups the failed tickers by kind.
+func failures(byStatus map[TickerStatus][]string) []Failure {
+	groups := []Failure{}
+	for _, hint := range hints {
+		if failed := byStatus[hint.kind]; len(failed) > 0 {
+			groups = append(groups, Failure{Kind: hint.kind, Count: len(failed), Sample: sample(failed), Hint: hint.text})
+		}
+	}
+	return groups
+}
+
+// stopAdvice says what to do after a run that ended early.
+var stopAdvice = map[StopReason]string{
+	StopBadKey:       "The API refused the token. Set EODHD_API_TOKEN to a valid token, then run the command again to continue.",
+	StopQuotaSpent:   "The API plan has no calls left. Wait until the quota resets or raise it, then run the command again to continue.",
+	StopUpstreamDown: "The last " + strconv.Itoa(maxFaultsInARow) + " tickers all failed in the network or the API. Check the connection, wait a few minutes, then run the command again to continue.",
+}
+
+func nextStep(status DatasetStatus, reason StopReason, failed int) string {
+	switch {
+	case status == DatasetStopped:
+		return stopAdvice[reason]
+	case status == DatasetComplete:
+		return "Nothing is left to download. For newer prices or other dates, copy tickers.txt to a new directory and run the command there."
+	case failed == 1:
+		return "Run the command again to retry 1 ticker (1 API call), or remove it from tickers.txt."
+	default:
+		return fmt.Sprintf("Run the command again to retry %d tickers (1 API call each), or remove bad ones from tickers.txt.", failed)
+	}
 }
 
 func (r *run) startsLate(held []string) StartsLate {

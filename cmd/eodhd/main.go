@@ -20,8 +20,9 @@ import (
 // Exit codes. Callers act on them, so a code never changes its meaning.
 const (
 	exitOK         = 0
-	exitFailed     = 1
+	exitStopped    = 1 // a run that started and ended early
 	exitUsage      = 2
+	exitPartial    = 3 // a run that finished, but some tickers failed
 	exitNotStarted = 4
 )
 

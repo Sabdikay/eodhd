@@ -63,7 +63,8 @@ func (api *fakeAPI) requested() []string {
 	return tickers
 }
 
-// newDownloader returns a Downloader for api whose clock stands at now, and its log.
+// newDownloader returns a Downloader for api whose clock stands at now, and its
+// log. It hardly waits before it retries.
 func newDownloader(t *testing.T, api *fakeAPI, now time.Time) (*Downloader, *bytes.Buffer) {
 	t.Helper()
 	client, err := eodhd.NewClient(testToken, eodhd.SetBaseURL(api.server.URL))
@@ -73,6 +74,7 @@ func newDownloader(t *testing.T, api *fakeAPI, now time.Time) (*Downloader, *byt
 	var log bytes.Buffer
 	d := New(client, &log)
 	d.now = func() time.Time { return now }
+	d.retryWaits = []time.Duration{time.Millisecond, time.Millisecond}
 	return d, &log
 }
 
@@ -221,51 +223,5 @@ func TestRun_SavesTheManifestBeforeAndAfterEachTicker(t *testing.T) {
 	want := []string{"unfinished not_attempted not_attempted", "unfinished ok not_attempted"}
 	if !slices.Equal(seen, want) {
 		t.Errorf("manifest during the requests = %q, want %q", seen, want)
-	}
-}
-
-func TestRun_AFailedTickerEndsTheRun(t *testing.T) {
-	cases := map[string]func(w http.ResponseWriter){
-		"not found": func(w http.ResponseWriter) { http.Error(w, "no such ticker "+testToken, http.StatusNotFound) },
-		"not JSON":  func(w http.ResponseWriter) { _, _ = w.Write([]byte("<html>" + testToken)) },
-		"no rows":   func(w http.ResponseWriter) { _, _ = w.Write([]byte("[]")) },
-		"null row":  func(w http.ResponseWriter) { _, _ = w.Write([]byte("[null]")) },
-		"token as a date": func(w http.ResponseWriter) {
-			_, _ = w.Write([]byte(`[{"date":"` + testToken + `","close":1,"adjusted_close":1}]`))
-		},
-	}
-	for name, reply := range cases {
-		t.Run(name, func(t *testing.T) {
-			api := newFakeAPI(t)
-			d, log := newDownloader(t, api, testNow)
-			api.reply = func(w http.ResponseWriter, ticker string) {
-				if ticker == "B.US" {
-					reply(w)
-					return
-				}
-				_, _ = w.Write([]byte(twoDays))
-			}
-			dir := t.TempDir()
-
-			summary, err := d.Run(t.Context(), Request{Dir: dir, From: ptr("2020-01-01"), Tickers: []string{"A.US", "B.US", "C.US"}})
-
-			if err == nil || summary != nil {
-				t.Fatalf("Run = %v, %v; want an error only", summary, err)
-			}
-			if got := api.requested(); !slices.Equal(got, []string{"A.US", "B.US"}) {
-				t.Errorf("requested %v, want the run to end at B.US", got)
-			}
-			m := readManifest(t, dir)
-			if m.Status != "unfinished" || m.Tickers["A.US"].Status != "ok" || m.Tickers["B.US"].Status != "not_attempted" {
-				t.Errorf("manifest = %+v", m)
-			}
-			text := err.Error() + log.String() + readText(t, dir, "manifest.json") + readText(t, dir, "tickers.txt")
-			if strings.Contains(text, testToken) {
-				t.Errorf("the token leaked: %s", text)
-			}
-			if _, err := os.Stat(filepath.Join(dir, "csv", "B.US.csv")); !os.IsNotExist(err) {
-				t.Errorf("B.US.csv: %v, want no file", err)
-			}
-		})
 	}
 }
