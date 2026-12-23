@@ -102,3 +102,52 @@ func TestClient_Do_EmptyCSVBodyKeepsResponse(t *testing.T) {
 		t.Fatalf("error = %q, want the wrapped CSV decode prefix", err)
 	}
 }
+
+func TestClient_Do_MarkupIsNotCSV(t *testing.T) {
+	const token = "secret-token"
+	for name, body := range map[string]string{
+		"on one line":           "<html><body>Down for maintenance " + token + "</body></html>",
+		"like rows of a column": "<html>\n<body>\n</html>\n",
+		"after white space":     "\r\n  <!DOCTYPE html>\n<html></html>\n",
+		"after a BOM":           "\uFEFF<?xml version=\"1.0\"?>\n<error/>\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = w.Write([]byte(body))
+			}))
+			defer srv.Close()
+
+			bars, resp, err := newContextTestClient(t, srv).OhlcvService.GetOhlcv(context.Background(), "AAPL", nil, GetFormatCsv(), nil, nil)
+
+			if err == nil || !strings.HasPrefix(err.Error(), "eodhd: decode csv response:") {
+				t.Fatalf("err = %v with %d bars, want a decode error", err, len(bars))
+			}
+			if strings.Contains(err.Error(), token) {
+				t.Errorf("the error repeats the body: %v", err)
+			}
+			if len(bars) != 0 || resp == nil || resp.StatusCode != http.StatusOK {
+				t.Errorf("bars = %v, resp = %v; want no bars and the response", bars, resp)
+			}
+		})
+	}
+}
+
+func TestClient_Do_CSVWithoutRowsIsNotAnError(t *testing.T) {
+	for name, body := range map[string]string{
+		"what EODHD sends for a range without prices": "Value\n",
+		"only a header": "Date,Open,High,Low,Close,Adjusted_close,Volume\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				_, _ = w.Write([]byte(body))
+			}))
+			defer srv.Close()
+
+			bars, _, err := newContextTestClient(t, srv).OhlcvService.GetOhlcv(context.Background(), "AAPL", nil, GetFormatCsv(), nil, nil)
+			if err != nil || len(bars) != 0 {
+				t.Errorf("bars = %v, err = %v; want none and nil", bars, err)
+			}
+		})
+	}
+}

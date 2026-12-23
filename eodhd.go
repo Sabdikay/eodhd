@@ -4,6 +4,7 @@
 package eodhd
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -410,6 +411,9 @@ func (c *Client) Do(req *retryablehttp.Request, data interface{}) (*Response, er
 	// headers, so the response goes back with the error, as on the APIError
 	// path. A caller that only needs the status no longer has to guard nil.
 	if format == formatCSV {
+		if isMarkup(bodyBytes) {
+			return response, fmt.Errorf("eodhd: decode %s response: the body is HTML or XML", format)
+		}
 		err = gocsv.UnmarshalBytes(bodyBytes, data)
 		if err != nil {
 			return response, fmt.Errorf("eodhd: decode %s response: %w", format, err)
@@ -422,6 +426,11 @@ func (c *Client) Do(req *retryablehttp.Request, data interface{}) (*Response, er
 	}
 
 	return response, err
+}
+
+func isMarkup(body []byte) bool {
+	text := bytes.TrimPrefix(body, []byte("\uFEFF"))
+	return bytes.HasPrefix(bytes.TrimSpace(text), []byte("<"))
 }
 
 // waitForLimiter waits until limiter allows one request. The limiter refuses
