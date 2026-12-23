@@ -59,3 +59,25 @@ jobs:
       - name: go test
         if: matrix.check == 'test'
         run: go test -race ./...
+
+  # Kept apart from the check job: branch protection requires that job's checks
+  # by name, so its matrix must not change. The names here leave out the runner
+  # label for the same reason.
+  test-os:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos, windows]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: go test
+        run: go test -race ./...
