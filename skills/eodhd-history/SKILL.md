@@ -23,6 +23,7 @@ description: Downloads years of daily (end-of-day) prices for one or many ticker
 4. Run it. `-from` is required for a new dataset. `-to` defaults to yesterday (UTC), which is also the latest day allowed.
 
    ```bash
+   mkdir -p ./data
    eodhd history -dir ./data/sp500 -from 2016-01-01 > ./data/sp500.json 2> ./data/sp500.log
    ```
 
@@ -47,7 +48,7 @@ The summary is on stdout for 0, 1 and 3. For 2 and 4, read the message on stderr
 |---|---|
 | `bad_key` | The API refused the token. The user has to correct it |
 | `quota_spent` | No API calls are left. Wait for the quota to reset, or the user raises it |
-| `upstream_down` | 10 tickers in a row failed in the network or the API. Check the connection and wait a few minutes |
+| `upstream_down` | 10 tickers in a row failed in the network or the API. Check the connection and wait a few minutes. If the same tickers fail every time, move them to the end of `tickers.txt`, or remove them |
 | `disk_error` | A file could not be written. Check free space and permissions, and on Windows whether a program has the file open |
 | `cancelled` | The run was interrupted. Continue if the user still wants the data |
 
