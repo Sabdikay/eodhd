@@ -15,7 +15,9 @@ import (
 	"io"
 	"log"
 	"os"
+	"os/signal"
 	"runtime/debug"
+	"syscall"
 )
 
 // Exit codes. Callers act on them, so a code never changes its meaning.
@@ -36,7 +38,13 @@ func main() {
 	// net/http logs unexpected bytes from a server, and those can hold the
 	// token. The command itself does not use this logger.
 	log.SetOutput(io.Discard)
-	os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
+	// Windows has no SIGTERM. Go sends it there when the console closes.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	// The first signal ends the run in good order. A second one ends the
+	// process at once, in case the first has no effect. That is as safe as a
+	// crash, because every file is replaced in one step.
+	context.AfterFunc(ctx, stop)
+	os.Exit(run(ctx, os.Args[1:], os.Stdout, os.Stderr))
 }
 
 // run executes the command line in args and returns the exit code.

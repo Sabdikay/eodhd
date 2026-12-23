@@ -48,21 +48,28 @@ func New(client *eodhd.Client, log io.Writer) *Downloader {
 
 // Run downloads what the dataset does not hold yet and describes the result.
 // It returns an *InputError or a *StartError if it could not start. In both
-// cases it has not changed or created anything.
+// cases it has not changed or created anything. It returns no other errors: a
+// run that started always has a Summary, also if ctx ended it or if a file
+// could not be written. The log then names the file.
 func (d *Downloader) Run(ctx context.Context, req Request) (*Summary, error) {
 	r := &run{Downloader: d}
 	defer r.close()
 	if err := r.prepare(req); err != nil {
 		return nil, err
 	}
+	if r.root == nil {
+		if err := r.createDir(); err != nil {
+			return nil, startErrorf("cannot create the directory %s: %v", r.dir, err)
+		}
+	}
 	if err := r.begin(); err != nil {
-		return nil, err
+		return r.finish(r.diskError(err)), nil
 	}
 	stop, err := r.download(ctx)
 	if err != nil {
-		return nil, err
+		stop = r.diskError(err)
 	}
-	return r.finish(stop)
+	return r.finish(stop), nil
 }
 
 // run is the state of one call to Run.
@@ -72,10 +79,12 @@ type run struct {
 	dir      string   // absolute
 	root     *os.Root // dir, or nil while it does not exist
 	manifest *manifest
-	isNew    bool // the dataset had no manifest
-	ownDir   bool // the directory holds nothing but, at most, a ticker list
-	list     tickerList
-	pending  []string // the listed tickers to download, in list order
+	// gitignoreDue is true for a new dataset until the question of its
+	// .gitignore is settled.
+	gitignoreDue bool
+	ownDir       bool // the directory holds nothing of the user's except, at most, a ticker list
+	list         tickerList
+	pending      []string // the listed tickers to download, in list order
 }
 
 func (r *run) close() {
@@ -104,7 +113,7 @@ func (r *run) prepare(req Request) error {
 	if err := r.settleDates(from, to); err != nil {
 		return err
 	}
-	if r.ownDir, err = holdsOnlyTickerList(r.root); err != nil {
+	if r.ownDir, err = isOwnDir(r.root); err != nil {
 		return startErrorf("cannot read the directory %s: %v", r.dir, err)
 	}
 	content, err := readFile(r.root, tickersFile)
@@ -168,7 +177,7 @@ func (r *run) settleDates(from, to Date) error {
 	case from.after(to):
 		return inputErrorf("-from %s is after the last day, %s", from, to)
 	}
-	r.isNew = true
+	r.gitignoreDue = true
 	r.manifest = newManifest(from, to)
 	return nil
 }

@@ -6,7 +6,6 @@ package history
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -25,35 +24,47 @@ const (
 	maxFaultsInARow = 10
 )
 
-var errCancelled = errors.New("the run was cancelled")
-
 // begin makes the first writes of the run. Afterwards the manifest says that
 // the run is unfinished, which stays true if the process is killed.
 func (r *run) begin() error {
-	if r.root == nil {
-		if err := r.createDir(); err != nil {
-			return startErrorf("cannot create the directory %s: %v", r.dir, err)
-		}
+	removeOldTempFiles(r.root, r.now())
+
+	// This comes before the first write, so that the summary is right even if
+	// that write fails.
+	r.manifest.Status = DatasetUnfinished
+	r.manifest.StopReason = ""
+	for _, ticker := range r.pending {
+		r.manifest.Tickers[ticker] = tickerEntry{Status: StatusNotAttempted}
 	}
 	if r.list.changed {
 		if err := writeFile(r.root, tickersFile, r.list.content); err != nil {
 			return err
 		}
 	}
-	if r.isNew {
-		if err := r.writeGitignore(); err != nil {
-			return err
-		}
-	}
-	r.manifest.Status = DatasetUnfinished
-	r.manifest.StopReason = ""
-	for _, ticker := range r.pending {
-		r.manifest.Tickers[ticker] = tickerEntry{Status: StatusNotAttempted}
-	}
-	if err := r.manifest.save(r.root); err != nil {
+	if err := r.saveManifest(); err != nil {
 		return err
 	}
 	return r.root.MkdirAll(csvDir, 0o755)
+}
+
+// saveManifest writes the manifest. Before the first one of a dataset it
+// writes the .gitignore, because no later run would do that.
+func (r *run) saveManifest() error {
+	if r.gitignoreDue {
+		if err := r.writeGitignore(); err != nil {
+			return err
+		}
+		r.gitignoreDue = false
+	}
+	return r.manifest.save(r.root)
+}
+
+// diskError reports a failed write to the user and returns the reason to stop.
+// The error comes from the file system and never from the API client, so it
+// cannot hold the token.
+func (r *run) diskError(err error) StopReason {
+	_, _ = fmt.Fprintf(r.log, "The run stopped, because it could not write to %s: %v\n", r.dir, err)
+	return StopDiskError
 }
 
 // writeGitignore keeps the dataset out of the user's repository. In a directory
@@ -63,7 +74,7 @@ func (r *run) writeGitignore() error {
 		_, _ = fmt.Fprintf(r.log, "No %s was written, because %s holds other files. Take care not to commit the data.\n", gitignoreFile, r.dir)
 		return nil
 	}
-	return writeFile(r.root, gitignoreFile, []byte("*\n"))
+	return writeFile(r.root, gitignoreFile, []byte(gitignoreContent))
 }
 
 func (r *run) createDir() error {
@@ -76,26 +87,30 @@ func (r *run) createDir() error {
 }
 
 // download fetches the pending tickers one at a time and records each result.
-// If going on is pointless, it returns early with the reason. The caller then
-// has to save the manifest.
+// If going on is pointless, it returns early with the reason. It returns an
+// error only for a failed write, and the current ticker is then not attempted.
 func (r *run) download(ctx context.Context) (StopReason, error) {
 	reported := r.now()
 	faultsInARow := 0
 	for i, ticker := range r.pending {
-		res, err := r.fetch(ctx, ticker)
-		if err != nil {
-			return "", err
-		}
+		res := r.fetch(ctx, ticker)
 		if res.stop != "" {
 			return res.stop, nil
 		}
 		entry := tickerEntry{Status: res.status}
 		if res.status == StatusOK {
+			var err error
 			if entry, err = r.store(ticker, res.bars); err != nil {
 				return "", err
 			}
 		}
 		r.manifest.Tickers[ticker] = entry
+		if err := r.saveManifest(); err != nil {
+			// The next run will not know this result, so the summary must not
+			// count it, even if the CSV file is already in place.
+			r.manifest.Tickers[ticker] = tickerEntry{Status: StatusNotAttempted}
+			return "", err
+		}
 
 		if res.status.upstreamFault() {
 			faultsInARow++
@@ -105,8 +120,10 @@ func (r *run) download(ctx context.Context) (StopReason, error) {
 		if faultsInARow == maxFaultsInARow {
 			return StopUpstreamDown, nil
 		}
-		if err := r.manifest.save(r.root); err != nil {
-			return "", err
+		// Nothing above looks at ctx once a reply is there, so the result of a
+		// request that was paid for is always recorded.
+		if ctx.Err() != nil {
+			return StopCancelled, nil
 		}
 		if now := r.now(); now.Sub(reported) >= progressInterval {
 			reported = now
@@ -118,19 +135,18 @@ func (r *run) download(ctx context.Context) (StopReason, error) {
 }
 
 // fetch requests a ticker's bars and judges the reply. It tries again after a
-// network failure, which the client does not do itself. It returns an error
-// only if ctx is done.
-func (r *run) fetch(ctx context.Context, ticker string) (result, error) {
+// network failure, which the client does not do itself.
+func (r *run) fetch(ctx context.Context, ticker string) result {
 	for attempt := 0; ; attempt++ {
 		bars, err := r.request(ctx, ticker)
 		// This tests the run's context and not the error, because a request
 		// that timed out also matches context.DeadlineExceeded.
 		if err != nil && ctx.Err() != nil {
-			return result{}, errCancelled
+			return result{status: StatusNotAttempted, stop: StopCancelled}
 		}
 		res := r.classify(bars, err)
 		if res.status != StatusNetwork || attempt == len(r.retryWaits) {
-			return res, nil
+			return res
 		}
 		// If ctx ends the wait, the next request fails at once.
 		wait(ctx, r.retryWaits[attempt])

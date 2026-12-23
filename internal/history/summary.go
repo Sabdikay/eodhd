@@ -81,8 +81,18 @@ type LastDate struct {
 func (s *Summary) JSON() ([]byte, error) { return encodeJSON(s) }
 
 // finish ends the run: it settles the dataset status, saves the manifest and
-// describes the result. The reason is empty if the run reached the end of the list.
-func (r *run) finish(reason StopReason) (*Summary, error) {
+// describes the result. The reason is empty if the run reached the end of the
+// list. If the manifest cannot be saved, its last saved state stays on the disk,
+// and only the summary gives the reason.
+func (r *run) finish(reason StopReason) *Summary {
+	r.settle(reason)
+	if err := r.saveManifest(); err != nil && reason != StopDiskError {
+		r.settle(r.diskError(err))
+	}
+	return r.summarize()
+}
+
+func (r *run) settle(reason StopReason) {
 	r.manifest.StopReason = reason
 	switch {
 	case reason != "":
@@ -92,10 +102,6 @@ func (r *run) finish(reason StopReason) (*Summary, error) {
 	default:
 		r.manifest.Status = DatasetComplete
 	}
-	if err := r.manifest.save(r.root); err != nil {
-		return nil, err
-	}
-	return r.summarize(), nil
 }
 
 func (r *run) failed(ticker string) bool { return r.manifest.Tickers[ticker].Status != StatusOK }
@@ -169,6 +175,8 @@ var stopAdvice = map[StopReason]string{
 	StopBadKey:       "The API refused the token. Set EODHD_API_TOKEN to a valid token, then run the command again to continue.",
 	StopQuotaSpent:   "The API plan has no calls left. Wait until the quota resets or raise it, then run the command again to continue.",
 	StopUpstreamDown: "The last " + strconv.Itoa(maxFaultsInARow) + " tickers all failed in the network or the API. Check the connection, wait a few minutes, then run the command again to continue.",
+	StopDiskError:    "A file could not be written. The message on stderr names the file and the reason. Free some space or correct the permissions, then run the command again to continue.",
+	StopCancelled:    "The run was cancelled. Run the command again to continue.",
 }
 
 func nextStep(status DatasetStatus, reason StopReason, failed int) string {

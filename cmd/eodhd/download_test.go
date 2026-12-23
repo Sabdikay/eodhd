@@ -150,6 +150,24 @@ func TestHistory_AStoppedRunGivesExitCode1(t *testing.T) {
 	}
 }
 
+// A directory where a file has to go makes the write fail on every system.
+func TestHistory_ADiskErrorGivesExitCode1AndTheSummary(t *testing.T) {
+	serve(t, oneRow)
+	dir := filepath.Join(t.TempDir(), "data")
+	writeFiles(t, dir, map[string]string{"csv/AAPL.US.csv/x": ""})
+
+	got := runCommand(t, "history", "-dir", dir, "-from", "2020-01-01", "AAPL.US")
+
+	status, reason, failures := summaryOf(t, got)
+	if got.code != 1 || status != "stopped" || reason != "disk_error" || len(failures) > 0 {
+		t.Errorf("exit code = %d, status = %q, stop_reason = %q, failures = %v; want 1, stopped, disk_error and none", got.code, status, reason, failures)
+	}
+	if !strings.Contains(got.stderr, "AAPL.US.csv") {
+		t.Errorf("stderr = %q, want it to name the file", got.stderr)
+	}
+	wantNoSecrets(t, got, dir)
+}
+
 // This is the one test that waits as long as a user does. The client's error
 // for the failed redirect names a URL with the token in its path.
 func TestHistory_RetriesANetworkFailureAfterOneAndThreeSeconds(t *testing.T) {

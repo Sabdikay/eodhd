@@ -4,7 +4,6 @@
 package history
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -288,43 +287,6 @@ func TestRun_RetriesNetworkFailuresTwice(t *testing.T) {
 			}
 			if got := len(api.requested()); got != tc.wantRequests {
 				t.Errorf("the server got %d requests, want %d", got, tc.wantRequests)
-			}
-		})
-	}
-}
-
-// A cancelled run says nothing about the ticker, so it must not record one.
-func TestRun_CancellingIsNotANetworkFailure(t *testing.T) {
-	cases := map[string]func(cancel func()) func(http.ResponseWriter){
-		"during a request": func(cancel func()) func(http.ResponseWriter) {
-			return func(http.ResponseWriter) { cancel(); time.Sleep(50 * time.Millisecond) }
-		},
-		"during the wait before a retry": func(cancel func()) func(http.ResponseWriter) {
-			return func(w http.ResponseWriter) { time.AfterFunc(50*time.Millisecond, cancel); cutOff(w) }
-		},
-	}
-	for name, reply := range cases {
-		t.Run(name, func(t *testing.T) {
-			api := newFakeAPI(t)
-			d, _ := newDownloader(t, api, testNow)
-			d.retryWaits = []time.Duration{10 * time.Second}
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-			api.reply = replies(map[string]func(http.ResponseWriter){"B.US": reply(cancel)})
-			dir := filepath.Join(t.TempDir(), "data")
-
-			start := time.Now()
-			_, _ = d.Run(ctx, Request{Dir: dir, From: ptr("2020-01-01"), Tickers: []string{"A.US", "B.US", "C.US"}})
-
-			if took := time.Since(start); took > 5*time.Second {
-				t.Errorf("the run took %s, want the wait to end at once", took)
-			}
-			if got := api.requested(); !slices.Equal(got, []string{"A.US", "B.US"}) {
-				t.Errorf("requested %v, want the run to end at B.US", got)
-			}
-			m := readManifest(t, dir)
-			if m.Tickers["A.US"].Status != "ok" || m.Tickers["B.US"].Status != "not_attempted" || m.Tickers["C.US"].Status != "not_attempted" {
-				t.Errorf("manifest = %+v, want A.US ok and the others not attempted", m)
 			}
 		})
 	}

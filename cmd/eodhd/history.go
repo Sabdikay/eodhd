@@ -137,8 +137,5 @@ func errorExitCode(err error) int {
 	if _, ok := errors.AsType[*history.InputError](err); ok {
 		return exitUsage
 	}
-	if _, ok := errors.AsType[*history.StartError](err); ok {
-		return exitNotStarted
-	}
-	return exitStopped
+	return exitNotStarted
 }

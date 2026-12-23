@@ -17,8 +17,9 @@ type result struct {
 	// bars is set for StatusOK. It is then not empty, and every bar has its
 	// DateParsed set.
 	bars []*eodhd.Ohlcv
-	// stop is not empty if the reply rules out success for every other ticker
-	// too. The status is then StatusNotAttempted.
+	// stop is not empty if the run has to end, because it was cancelled or
+	// because the reply rules out success for every other ticker too. The
+	// status is then StatusNotAttempted.
 	stop StopReason
 }
 
