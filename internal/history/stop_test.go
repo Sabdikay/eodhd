@@ -153,3 +153,33 @@ func TestRun_NineFailuresInARowDoNotStopIt(t *testing.T) {
 		}
 	}
 }
+
+// Ten tickers that fail on every run would keep all later ones from their turn.
+// The summary has to say how the user gets past them.
+func TestRun_TickersThatKeepFailingCanBeMovedOutOfTheWay(t *testing.T) {
+	t.Parallel()
+	api := newFakeAPI(t)
+	d, _ := newDownloader(t, api, testNow)
+	byTicker := map[string]func(http.ResponseWriter){}
+	var failing []string
+	for i := range 10 {
+		ticker := fmt.Sprintf("T%d.US", i)
+		failing = append(failing, ticker)
+		byTicker[ticker] = status(503)
+	}
+	api.reply = replies(byTicker)
+	dir := newDataset(t, d, append(failing, "NEW.US")...)
+
+	stuck := mustRun(t, d, Request{Dir: dir})
+	if stuck.StopReason != "upstream_down" || stuck.Tickers.NotAttempted != 1 {
+		t.Fatalf("stop_reason = %q, tickers = %+v; want upstream_down before NEW.US", stuck.StopReason, stuck.Tickers)
+	}
+	if want := "to the end of tickers.txt"; !strings.Contains(stuck.Next, want) {
+		t.Errorf("next = %q, want it to contain %q", stuck.Next, want)
+	}
+
+	writeText(t, "NEW.US\n"+strings.Join(failing, "\n")+"\n", dir, "tickers.txt")
+	if got := mustRun(t, d, Request{Dir: dir}).Tickers; got.OK != 1 || got.Failed != 10 {
+		t.Errorf("tickers = %+v, want NEW.US to be ok", got)
+	}
+}
