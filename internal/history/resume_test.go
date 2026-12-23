@@ -44,6 +44,25 @@ func TestRun_ACompleteDatasetNeedsNoRequestsAndNoToken(t *testing.T) {
 	}
 }
 
+// The dataset may be on a read-only or full disk by the time it is used.
+func TestRun_ACompleteDatasetNeedsNoWrites(t *testing.T) {
+	needsLock(t)
+	t.Parallel()
+	d, log := newDownloader(t, newFakeAPI(t), testNow)
+	dir := newDataset(t, d, "AAPL.US", "MSFT.US")
+	log.Reset()
+	defer lock(t, dir)()
+
+	summary := mustRun(t, d, Request{Dir: dir})
+
+	if want := (TickerCounts{Total: 2, AlreadyHad: 2}); summary.Status != "complete" || summary.StopReason != "" || summary.Tickers != want {
+		t.Errorf("status = %q, stop_reason = %q, tickers = %+v; want complete and %+v", summary.Status, summary.StopReason, summary.Tickers, want)
+	}
+	if log.Len() > 0 {
+		t.Errorf("stderr = %q, want nothing", log)
+	}
+}
+
 func TestRun_FetchesOnlyWhatIsMissing(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {

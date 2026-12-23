@@ -232,11 +232,15 @@ func TestRun_StopsWhenTheFirstWritesFail(t *testing.T) {
 		}
 	})
 
-	t.Run("a complete dataset", func(t *testing.T) {
+	// Nothing is left to download, but the manifest does not say so yet.
+	t.Run("the manifest of a dataset that became complete", func(t *testing.T) {
 		t.Parallel()
 		needsLock(t)
-		d, log := newDownloader(t, newFakeAPI(t), testNow)
-		dir := newDataset(t, d, "A.US")
+		api := newFakeAPI(t)
+		d, log := newDownloader(t, api, testNow)
+		api.reply = replies(map[string]func(http.ResponseWriter){"B.US": status(404)})
+		dir := newDataset(t, d, "A.US", "B.US")
+		writeText(t, "A.US\n", dir, "tickers.txt")
 		lock(t, dir)
 
 		summary := mustRun(t, d, Request{Dir: dir})

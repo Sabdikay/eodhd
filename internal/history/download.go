@@ -27,8 +27,6 @@ const (
 // begin makes the first writes of the run. Afterwards the manifest says that
 // the run is unfinished, which stays true if the process is killed.
 func (r *run) begin() error {
-	removeOldTempFiles(r.root, r.now())
-
 	// This comes before the first write, so that the summary is right even if
 	// that write fails.
 	r.manifest.Status = DatasetUnfinished

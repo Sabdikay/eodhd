@@ -62,6 +62,10 @@ func (d *Downloader) Run(ctx context.Context, req Request) (*Summary, error) {
 			return nil, startErrorf("cannot create the directory %s: %v", r.dir, err)
 		}
 	}
+	removeOldTempFiles(r.root, r.now())
+	if r.upToDate() {
+		return r.summarize(), nil
+	}
 	if err := r.begin(); err != nil {
 		return r.finish(r.diskError(err)), nil
 	}
@@ -191,4 +195,10 @@ func (r *run) has(ticker string) bool {
 	}
 	info, err := r.root.Stat(csvPath(ticker))
 	return err == nil && info.Mode().IsRegular() && info.Size() == entry.Bytes
+}
+
+// upToDate reports whether the run has nothing to download or to record. It can
+// then succeed on a disk that is full or read-only.
+func (r *run) upToDate() bool {
+	return r.manifest.Status == DatasetComplete && len(r.pending) == 0 && !r.list.changed
 }
