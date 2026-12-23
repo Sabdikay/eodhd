@@ -64,6 +64,7 @@ func wantNoToken(t *testing.T, summary *Summary, log string, dir string) {
 }
 
 func TestRun_RecordsEachKindOfFailureAndGoesOn(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		reply func(http.ResponseWriter)
 		want  TickerStatus
@@ -78,6 +79,7 @@ func TestRun_RecordsEachKindOfFailureAndGoesOn(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			api := newFakeAPI(t)
 			d, log := newDownloader(t, api, testNow)
 			api.reply = replies(map[string]func(http.ResponseWriter){"B.US": tc.reply})
@@ -109,6 +111,7 @@ func TestRun_RecordsEachKindOfFailureAndGoesOn(t *testing.T) {
 
 // One bad row rejects the ticker, because the client reports no error for it.
 func TestRun_RejectsBadData(t *testing.T) {
+	t.Parallel()
 	const first, last = "2020-02-03", "2020-02-28"
 	row := func(date, prices string) string { return `{"date":"` + date + `",` + prices + `}` }
 	cases := map[string]string{
@@ -134,6 +137,7 @@ func TestRun_RejectsBadData(t *testing.T) {
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			api := newFakeAPI(t)
 			d, log := newDownloader(t, api, testNow)
 			api.reply = replies(map[string]func(http.ResponseWriter){
@@ -160,6 +164,7 @@ func TestRun_RejectsBadData(t *testing.T) {
 }
 
 func TestRun_GroupsFailuresInAFixedOrder(t *testing.T) {
+	t.Parallel()
 	api := newFakeAPI(t)
 	d, _ := newDownloader(t, api, testNow)
 	byTicker := map[string]func(http.ResponseWriter){"N.US": cutOff, "U.US": status(503), "B.US": text("[null]"), "E.US": text("[]"), "P.US": status(403)}
@@ -196,6 +201,7 @@ func TestRun_GroupsFailuresInAFixedOrder(t *testing.T) {
 }
 
 func TestRun_ASingleFailureIsNamedInTheSingular(t *testing.T) {
+	t.Parallel()
 	api := newFakeAPI(t)
 	d, _ := newDownloader(t, api, testNow)
 	api.reply = replies(map[string]func(http.ResponseWriter){"B.US": status(404)})
@@ -209,6 +215,7 @@ func TestRun_ASingleFailureIsNamedInTheSingular(t *testing.T) {
 
 // The longest tickers fill every sample, and every kind of failure occurs.
 func TestRun_TheSummaryStaysShort(t *testing.T) {
+	t.Parallel()
 	const failing, late, limit = 1000, 20, 6000
 	kinds := []func(http.ResponseWriter){status(404), status(403), text("[]"), text("[null]"), status(429), status(503), cutOff}
 	api := newFakeAPI(t)
@@ -252,6 +259,7 @@ func TestRun_TheSummaryStaysShort(t *testing.T) {
 }
 
 func TestRun_RetriesNetworkFailuresTwice(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		replies      []func(http.ResponseWriter) // the last one repeats
 		wantStatus   string
@@ -267,6 +275,7 @@ func TestRun_RetriesNetworkFailuresTwice(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			api := newFakeAPI(t)
 			d, _ := newDownloader(t, api, testNow)
 			if tc.timeout > 0 {

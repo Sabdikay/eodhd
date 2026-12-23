@@ -138,6 +138,7 @@ func readManifest(t *testing.T, dir string) savedManifest {
 func ptr(s string) *string { return &s }
 
 func TestRun_WritesOneCSVFilePerTicker(t *testing.T) {
+	t.Parallel()
 	api := newFakeAPI(t)
 	d, _ := newDownloader(t, api, testNow)
 	dir := filepath.Join(t.TempDir(), "new", "data")
@@ -173,6 +174,7 @@ func TestRun_WritesOneCSVFilePerTicker(t *testing.T) {
 }
 
 func TestRun_RequestsJSONInListOrder(t *testing.T) {
+	t.Parallel()
 	api := newFakeAPI(t)
 	d, _ := newDownloader(t, api, testNow)
 	var mu sync.Mutex
@@ -208,6 +210,7 @@ func TestRun_RequestsJSONInListOrder(t *testing.T) {
 }
 
 func TestRun_SavesTheManifestBeforeAndAfterEachTicker(t *testing.T) {
+	t.Parallel()
 	api := newFakeAPI(t)
 	d, _ := newDownloader(t, api, testNow)
 	dir := t.TempDir()

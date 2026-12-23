@@ -13,6 +13,7 @@ import (
 )
 
 func TestRun_ReadsAndExtendsTheTickerList(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		file      string
@@ -43,6 +44,7 @@ func TestRun_ReadsAndExtendsTheTickerList(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			api := newFakeAPI(t)
 			d, _ := newDownloader(t, api, testNow)
 			dir := t.TempDir()
@@ -81,6 +83,7 @@ func refusedTickers(t *testing.T, file string, extra ...string) string {
 }
 
 func TestRun_RejectsWhatIsNotATicker(t *testing.T) {
+	t.Parallel()
 	for _, bad := range []string{
 		"AAPL", ".US", "AAPL.", "BRK.B.US", "-A.US", "_A.US", "A A.US", "AAPL.US # note", "A/B.US", `A\B.US`, "..", "Ä.US",
 		"A" + strings.Repeat("9", 32) + ".US", "AAPL.EXCHANGE12345", "AAPL.U-S",
@@ -95,6 +98,7 @@ func TestRun_RejectsWhatIsNotATicker(t *testing.T) {
 }
 
 func TestRun_NamesUpToFiveBadLines(t *testing.T) {
+	t.Parallel()
 	message := refusedTickers(t, "bad1\nbad2\nAAPL.US\nbad3\n", "bad4", "bad5", "bad6", "bad7")
 
 	for _, want := range []string{`line 1: "bad1"`, `line 2: "bad2"`, `line 4: "bad3"`, `argument "bad4"`, `argument "bad5"`, "2 more"} {
@@ -114,6 +118,7 @@ func TestRun_NamesUpToFiveBadLines(t *testing.T) {
 // Before Windows 11, a name such as CON.US.csv opens a device and not a file.
 // Later versions, like every other system, treat it as an ordinary file.
 func TestRun_RejectsDeviceNamesWhereTheyAreNotFiles(t *testing.T) {
+	t.Parallel()
 	for _, device := range []string{"CON.US", "NUL.US", "COM1.US"} {
 		if !filepath.IsLocal(device + ".csv") {
 			if message := refusedTickers(t, device); !strings.Contains(message, device) {

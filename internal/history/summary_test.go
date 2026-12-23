@@ -30,6 +30,7 @@ const (
 )
 
 func TestRun_SummarizesTheListedTickers(t *testing.T) {
+	t.Parallel()
 	api := newFakeAPI(t)
 	d, _ := newDownloader(t, api, testNow)
 	replies := map[string]string{
@@ -76,6 +77,7 @@ func TestRun_SummarizesTheListedTickers(t *testing.T) {
 }
 
 func TestRun_SamplesHoldAtMostFiveTickers(t *testing.T) {
+	t.Parallel()
 	api := newFakeAPI(t)
 	d, _ := newDownloader(t, api, testNow)
 	var tickers []string
@@ -102,6 +104,7 @@ func TestRun_SamplesHoldAtMostFiveTickers(t *testing.T) {
 
 // Two days are equally common, so the later one wins, on every run.
 func TestRun_TheMostCommonLastDateIsStable(t *testing.T) {
+	t.Parallel()
 	api := newFakeAPI(t)
 	d, _ := newDownloader(t, api, testNow)
 	api.reply = func(w http.ResponseWriter, ticker string) {
@@ -116,6 +119,7 @@ func TestRun_TheMostCommonLastDateIsStable(t *testing.T) {
 }
 
 func TestRun_ReportsProgressAtMostEveryTenSeconds(t *testing.T) {
+	t.Parallel()
 	api := newFakeAPI(t)
 	d, log := newDownloader(t, api, testNow)
 	clock := testNow
@@ -138,6 +142,7 @@ func TestRun_ReportsProgressAtMostEveryTenSeconds(t *testing.T) {
 }
 
 func TestRun_FiveHundredTickersKeepEveryRow(t *testing.T) {
+	t.Parallel()
 	const tickerCount, rowCount = 500, 2520
 	var body strings.Builder
 	day := time.Date(2010, 1, 1, 0, 0, 0, 0, time.UTC)

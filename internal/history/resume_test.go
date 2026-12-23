@@ -24,6 +24,7 @@ func newDataset(t *testing.T, d *Downloader, tickers ...string) string {
 }
 
 func TestRun_ACompleteDatasetNeedsNoRequestsAndNoToken(t *testing.T) {
+	t.Parallel()
 	api := newFakeAPI(t)
 	d, _ := newDownloader(t, api, testNow)
 	dir := newDataset(t, d, "AAPL.US", "MSFT.US")
@@ -44,6 +45,7 @@ func TestRun_ACompleteDatasetNeedsNoRequestsAndNoToken(t *testing.T) {
 }
 
 func TestRun_FetchesOnlyWhatIsMissing(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		change func(t *testing.T, dir string)
 		want   []string
@@ -63,6 +65,7 @@ func TestRun_FetchesOnlyWhatIsMissing(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			api := newFakeAPI(t)
 			d, _ := newDownloader(t, api, testNow)
 			dir := newDataset(t, d, "A.US", "B.US")
@@ -84,6 +87,7 @@ func TestRun_FetchesOnlyWhatIsMissing(t *testing.T) {
 }
 
 func TestRun_ALaterRunKeepsTheDatesAndRetriesTheFailures(t *testing.T) {
+	t.Parallel()
 	api := newFakeAPI(t)
 	beforeMidnight := time.Date(2021, 3, 4, 23, 59, 0, 0, time.UTC)
 	d, _ := newDownloader(t, api, beforeMidnight)
@@ -118,6 +122,7 @@ func TestRun_ALaterRunKeepsTheDatesAndRetriesTheFailures(t *testing.T) {
 
 // Yesterday depends on UTC, not on the time zone of the machine.
 func TestRun_TheLastDayIsYesterdayInUTC(t *testing.T) {
+	t.Parallel()
 	api := newFakeAPI(t)
 	west := time.FixedZone("west", -10*60*60)
 	d, _ := newDownloader(t, api, time.Date(2021, 3, 4, 20, 0, 0, 0, west)) // 2021-03-05 06:00 UTC
@@ -135,6 +140,7 @@ func TestRun_TheLastDayIsYesterdayInUTC(t *testing.T) {
 }
 
 func TestRun_WritesGitignoreOnlyInADirectoryOfItsOwn(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		files map[string]string
 		want  string // content of .gitignore after the run
@@ -148,6 +154,7 @@ func TestRun_WritesGitignoreOnlyInADirectoryOfItsOwn(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			api := newFakeAPI(t)
 			d, log := newDownloader(t, api, testNow)
 			dir := filepath.Join(t.TempDir(), "data")
@@ -193,6 +200,7 @@ func gitignoreIn(t *testing.T, dir string) string {
 }
 
 func TestRun_RemovingABadTickerCompletesTheDataset(t *testing.T) {
+	t.Parallel()
 	api := newFakeAPI(t)
 	d, _ := newDownloader(t, api, testNow)
 	api.reply = replies(map[string]func(http.ResponseWriter){"BAD.US": status(404)})

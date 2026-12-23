@@ -13,6 +13,7 @@ import (
 )
 
 func TestRun_StopsWhenTheAPIRefusesEveryRequest(t *testing.T) {
+	t.Parallel()
 	cases := map[int]struct {
 		reason StopReason
 		next   string // a part of the advice
@@ -22,6 +23,7 @@ func TestRun_StopsWhenTheAPIRefusesEveryRequest(t *testing.T) {
 	}
 	for code, want := range cases {
 		t.Run(string(want.reason), func(t *testing.T) {
+			t.Parallel()
 			api := newFakeAPI(t)
 			d, log := newDownloader(t, api, testNow)
 			api.reply = replies(map[string]func(http.ResponseWriter){"NONE.US": status(404), "B.US": status(code)})
@@ -68,6 +70,7 @@ func TestRun_StopsWhenTheAPIRefusesEveryRequest(t *testing.T) {
 // A run ends after ten tickers in a row that failed for a reason that is not
 // their own.
 func TestRun_StopsAfterTenFailuresInARow(t *testing.T) {
+	t.Parallel()
 	down := []func(http.ResponseWriter){status(429), status(503), cutOff}
 	// breaks says what the tenth ticker gets, after nine failures.
 	cases := map[string]struct {
@@ -83,6 +86,7 @@ func TestRun_StopsAfterTenFailuresInARow(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			api := newFakeAPI(t)
 			d, _ := newDownloader(t, api, testNow)
 			byTicker := map[string]func(http.ResponseWriter){}
@@ -126,6 +130,7 @@ func TestRun_StopsAfterTenFailuresInARow(t *testing.T) {
 }
 
 func TestRun_NineFailuresInARowDoNotStopIt(t *testing.T) {
+	t.Parallel()
 	api := newFakeAPI(t)
 	d, _ := newDownloader(t, api, testNow)
 	byTicker := map[string]func(http.ResponseWriter){}
