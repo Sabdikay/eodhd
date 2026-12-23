@@ -14,8 +14,6 @@ import (
 	"time"
 )
 
-// wantCancelled checks the summary and the manifest of a cancelled run, in
-// which no ticker failed.
 func wantCancelled(t *testing.T, summary *Summary, dir string, want TickerCounts) {
 	t.Helper()
 	if summary.Status != "stopped" || summary.StopReason != "cancelled" || len(summary.Failures) > 0 {
@@ -32,7 +30,6 @@ func wantCancelled(t *testing.T, summary *Summary, dir string, want TickerCounts
 	}
 }
 
-// A cancelled run says nothing about the ticker, so it must not record one.
 func TestRun_CancellingIsNotANetworkFailure(t *testing.T) {
 	t.Parallel()
 	cases := map[string]func(cancel func()) func(http.ResponseWriter){
@@ -75,8 +72,6 @@ func TestRun_CancellingIsNotANetworkFailure(t *testing.T) {
 	}
 }
 
-// whenStored calls do once, while the run saves the ticker: its CSV file is in
-// place, and the manifest does not record it yet. The run reads the clock then.
 func whenStored(d *Downloader, dir, ticker string, do func()) {
 	done := false
 	d.now = func() time.Time {
@@ -88,13 +83,12 @@ func whenStored(d *Downloader, dir, ticker string, do func()) {
 	}
 }
 
-// The API call for the ticker is spent, so its result is kept.
 func TestRun_CancellingWhileATickerIsSavedKeepsTheTicker(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
 		during string
 		counts TickerCounts
-		later  []string // what the next run requests
+		later  []string
 	}{
 		"between two tickers": {"A.US", TickerCounts{Total: 3, OK: 1, NotAttempted: 2}, []string{"B.US", "C.US"}},
 		"the last ticker":     {"C.US", TickerCounts{Total: 3, OK: 3}, nil},
@@ -143,7 +137,6 @@ func TestRun_CancelledBeforeTheFirstRequest(t *testing.T) {
 		t.Errorf("requested %v, want nothing", got)
 	}
 
-	// With nothing to download, there is nothing to cancel.
 	mustRun(t, d, Request{Dir: dir})
 	if summary, err = d.Run(ctx, Request{Dir: dir}); err != nil || summary.Status != "complete" {
 		t.Errorf("a complete dataset gives %+v, %v; want complete", summary, err)

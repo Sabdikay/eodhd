@@ -14,8 +14,6 @@ import (
 	"time"
 )
 
-// wantDiskError checks a summary for the stop reason and the counts, and stderr
-// for the file that could not be written.
 func wantDiskError(t *testing.T, summary *Summary, log, file string, want TickerCounts) {
 	t.Helper()
 	if summary.Status != "stopped" || summary.StopReason != "disk_error" {
@@ -35,8 +33,6 @@ func wantDiskError(t *testing.T, summary *Summary, log, file string, want Ticker
 	}
 }
 
-// block puts a directory where the run has to write a file. That makes the
-// write fail on every system, and for every user.
 func block(t *testing.T, path ...string) {
 	t.Helper()
 	name := filepath.Join(path...)
@@ -55,7 +51,6 @@ func unblock(t *testing.T, path ...string) {
 	}
 }
 
-// needsLock skips a test that uses lock where that has no effect.
 func needsLock(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
@@ -63,7 +58,6 @@ func needsLock(t *testing.T) {
 	}
 }
 
-// lock makes a directory read-only and returns the function that undoes it.
 func lock(t *testing.T, dir string) (unlock func()) {
 	t.Helper()
 	set := func(mode os.FileMode) {
@@ -77,7 +71,6 @@ func lock(t *testing.T, dir string) (unlock func()) {
 	return unlock
 }
 
-// onWrite is a log that calls itself for each message.
 type onWrite func(message string)
 
 func (f onWrite) Write(p []byte) (int, error) {
@@ -108,8 +101,6 @@ func TestRun_StopsWhenACSVFileCannotBeWritten(t *testing.T) {
 	}
 }
 
-// The file of B.US is in place, but no manifest says so. The summary describes
-// what the next run will find, so B.US is not attempted.
 func TestRun_ATickerThatTheManifestCannotRecordIsNotAttempted(t *testing.T) {
 	t.Parallel()
 	counts := TickerCounts{Total: 3, OK: 1, NotAttempted: 2}
@@ -170,7 +161,6 @@ func TestRun_AFailedLastSaveIsADiskErrorWhateverTheResult(t *testing.T) {
 				}
 				tc.last(w)
 			}})
-			// The run reads the clock after it has saved a ticker's result.
 			before := ""
 			d.now = func() time.Time {
 				if content, err := os.ReadFile(filepath.Join(dir, "manifest.json")); err == nil && before == "" &&
@@ -212,8 +202,6 @@ func TestRun_StopsWhenTheFirstWritesFail(t *testing.T) {
 		}
 	})
 
-	// B.US failed earlier and is not attempted by this run, which also could
-	// not add C.US to the list.
 	t.Run("the ticker list of a dataset", func(t *testing.T) {
 		t.Parallel()
 		needsLock(t)
@@ -232,7 +220,6 @@ func TestRun_StopsWhenTheFirstWritesFail(t *testing.T) {
 		}
 	})
 
-	// Nothing is left to download, but the manifest does not say so yet.
 	t.Run("the manifest of a dataset that became complete", func(t *testing.T) {
 		t.Parallel()
 		needsLock(t)
@@ -268,8 +255,6 @@ func TestRun_SaysEachThingOnceWhenTheManifestCannotBeSaved(t *testing.T) {
 	}
 }
 
-// A directory with a manifest never gets a .gitignore later, so the first
-// manifest must not be saved without one.
 func TestRun_TheFirstManifestComesWithAGitignoreAfterADiskError(t *testing.T) {
 	t.Parallel()
 	needsLock(t)

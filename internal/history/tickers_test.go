@@ -62,7 +62,6 @@ func TestRun_ReadsAndExtendsTheTickerList(t *testing.T) {
 	}
 }
 
-// refusedTickers runs with the given ticker list and returns the error message.
 func refusedTickers(t *testing.T, file string, extra ...string) string {
 	t.Helper()
 	api := newFakeAPI(t)
@@ -115,7 +114,6 @@ func TestRun_NamesUpToFiveBadLines(t *testing.T) {
 	}
 }
 
-// Windows PowerShell 5.1 writes UTF-16 with ">", so users will have such lists.
 func TestRun_SaysThatATickerListInUTF16HasToBeUTF8(t *testing.T) {
 	t.Parallel()
 	for name, content := range map[string]string{

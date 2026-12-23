@@ -15,15 +15,12 @@ import (
 	"time"
 )
 
-// jsonString returns s as a JSON string, for paths that hold backslashes.
 func jsonString(s string) string { return strconv.Quote(s) }
 
-// bar is a made-up row for one day.
 func bar(date string) string {
 	return fmt.Sprintf(`{"date":%q,"open":1,"high":1,"low":1,"close":1,"adjusted_close":1,"volume":1}`, date)
 }
 
-// The sizes of the CSV header and of one row that bar makes for a six-character ticker.
 const (
 	headerBytes = len("ticker,date,open,high,low,close,adjusted_close,volume\n")
 	barBytes    = len("AAA.US,2020-01-02,1,1,1,1,1,1\n")
@@ -35,8 +32,8 @@ func TestRun_SummarizesTheListedTickers(t *testing.T) {
 	d, _ := newDownloader(t, api, testNow)
 	replies := map[string]string{
 		"AAA.US": bar("2020-01-02") + "," + bar("2020-01-03") + "," + bar("2020-12-31"),
-		"BBB.US": bar("2020-01-11") + "," + bar("2020-12-31"), // 10 days after from
-		"CCC.US": bar("2020-01-12") + "," + bar("2020-12-31"), // 11 days after from
+		"BBB.US": bar("2020-01-11") + "," + bar("2020-12-31"),
+		"CCC.US": bar("2020-01-12") + "," + bar("2020-12-31"),
 		"DDD.US": bar("2020-01-02") + "," + bar("2020-06-30"),
 		"EEE.US": bar("2020-01-02"),
 		"XXX.US": bar("2020-02-02"),
@@ -44,7 +41,6 @@ func TestRun_SummarizesTheListedTickers(t *testing.T) {
 	api.reply = func(w http.ResponseWriter, ticker string) { _, _ = w.Write([]byte("[" + replies[ticker] + "]")) }
 	dir := filepath.Join(t.TempDir(), "data")
 	mustRun(t, d, Request{Dir: dir, From: ptr("2020-01-01"), To: ptr("2020-12-31"), Tickers: []string{"XXX.US", "AAA.US", "DDD.US"}})
-	// XXX.US leaves the list. Its file and manifest entry stay but do not count.
 	writeText(t, "DDD.US\nAAA.US\nBBB.US\nCCC.US\nEEE.US\n", dir, "tickers.txt")
 	writeText(t, "not a ticker's file", dir, "csv", "notes.csv")
 	writeText(t, "not a ticker's file", dir, "csv", ".YYY.US.csv.ABC.tmp")
@@ -102,7 +98,6 @@ func TestRun_SamplesHoldAtMostFiveTickers(t *testing.T) {
 	}
 }
 
-// Two days are equally common, so the later one wins, on every run.
 func TestRun_TheMostCommonLastDateIsStable(t *testing.T) {
 	t.Parallel()
 	api := newFakeAPI(t)
@@ -135,7 +130,6 @@ func TestRun_ReportsProgressAtMostEveryTenSeconds(t *testing.T) {
 
 	mustRun(t, d, Request{Dir: filepath.Join(t.TempDir(), "data"), From: ptr("2020-01-01"), Tickers: tickers})
 
-	// The run takes 32 seconds. The replies arrive at 4, 8, 12, ... seconds.
 	if want := "3 of 8 tickers done\n6 of 8 tickers done\n"; log.String() != want {
 		t.Errorf("progress = %q, want %q", log, want)
 	}
@@ -148,7 +142,6 @@ func TestRun_FiveHundredTickersKeepEveryRow(t *testing.T) {
 	day := time.Date(2010, 1, 1, 0, 0, 0, 0, time.UTC)
 	for i := range rowCount {
 		body.WriteString(map[bool]string{true: "[", false: ","}[i == 0])
-		// 8642.13579 stands for a price: no output may contain it.
 		fmt.Fprintf(&body, `{"date":%q,"open":8642.13579,"high":8642.13579,"low":8642.13579,"close":8642.13579,"adjusted_close":8642.13579,"volume":8642}`,
 			day.AddDate(0, 0, i).Format(time.DateOnly))
 	}
@@ -190,7 +183,6 @@ func TestRun_FiveHundredTickersKeepEveryRow(t *testing.T) {
 	}
 }
 
-// countRows returns the number of data rows in a CSV file.
 func countRows(t *testing.T, name string) int {
 	t.Helper()
 	file, err := os.Open(name)

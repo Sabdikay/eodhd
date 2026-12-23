@@ -10,7 +10,6 @@ import (
 	"testing"
 )
 
-// result is what a caller of the command can observe.
 type result struct {
 	code           int
 	stdout, stderr string
@@ -23,8 +22,6 @@ func runCommand(t *testing.T, args ...string) result {
 	return result{code: code, stdout: stdout.String(), stderr: stderr.String()}
 }
 
-// wantRefused checks a run that ended before it could start: the exit code, an
-// empty stdout, and a message on stderr that contains each of the given texts.
 func wantRefused(t *testing.T, got result, code int, texts ...string) {
 	t.Helper()
 	if got.code != code {

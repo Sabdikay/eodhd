@@ -23,17 +23,15 @@ import (
 	"time"
 )
 
-// heldAPI is a fake API that tells when a request arrives, and can leave it
-// without a reply.
 type heldAPI struct {
 	server *httptest.Server
-	bin    string // the command, built to use this API
+	bin    string
 
 	mu       sync.Mutex
 	received []string
-	awaited  string // the ticker whose next request closes arrived
+	awaited  string
 	arrived  chan struct{}
-	hold     bool // that request gets no reply
+	hold     bool
 }
 
 func newHeldAPI(t *testing.T) *heldAPI {
@@ -54,7 +52,6 @@ func newHeldAPI(t *testing.T) *heldAPI {
 			<-r.Context().Done()
 			return
 		}
-		// Each ticker has its own prices, so that mixed-up files are noticed.
 		_, _ = fmt.Fprintf(w, `[{"date":"2020-01-02","open":1,"high":1,"low":1,"close":1.5,"adjusted_close":%d.25,"volume":7}]`, ticker[1])
 	}))
 	t.Cleanup(api.server.Close)
@@ -62,8 +59,6 @@ func newHeldAPI(t *testing.T) *heldAPI {
 	return api
 }
 
-// next returns a channel that is closed when the next request for ticker
-// arrives. With hold, that request gets no reply.
 func (api *heldAPI) next(ticker string, hold bool) <-chan struct{} {
 	api.mu.Lock()
 	defer api.mu.Unlock()
@@ -71,7 +66,6 @@ func (api *heldAPI) next(ticker string, hold bool) <-chan struct{} {
 	return api.arrived
 }
 
-// requested returns the tickers requested since the last call, in order.
 func (api *heldAPI) requested() []string {
 	api.mu.Lock()
 	defer api.mu.Unlock()
@@ -87,7 +81,6 @@ func (api *heldAPI) command(stdout, stderr *bytes.Buffer, dir string) *exec.Cmd 
 	return cmd
 }
 
-// run runs the command to its end.
 func (api *heldAPI) run(t *testing.T, dir string) result {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
@@ -100,7 +93,6 @@ func (api *heldAPI) run(t *testing.T, dir string) result {
 
 var signalTickers = []string{"TA.US", "TB.US", "TC.US", "TD.US", "TE.US", "TF.US"}
 
-// csvFiles returns the finished CSV files in a dataset, by name.
 func csvFiles(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	paths, err := filepath.Glob(filepath.Join(dir, "csv", "*.csv"))
@@ -136,7 +128,6 @@ func waitFor(t *testing.T, what string, event <-chan struct{}) {
 	}
 }
 
-// The signal arrives while the fourth ticker's request has no reply yet.
 func TestBinary_ASignalLeavesADatasetThatTheSameCommandFinishes(t *testing.T) {
 	api := newHeldAPI(t)
 	uninterrupted := filepath.Join(t.TempDir(), "data")
@@ -200,7 +191,6 @@ func TestBinary_ASignalLeavesADatasetThatTheSameCommandFinishes(t *testing.T) {
 	}
 }
 
-// A kill can come at any moment, such as between the writes for one ticker.
 func TestBinary_AKillAtAnyMomentCostsAtMostOneRequest(t *testing.T) {
 	api := newHeldAPI(t)
 	uninterrupted := filepath.Join(t.TempDir(), "data")
@@ -237,8 +227,6 @@ func TestBinary_AKillAtAnyMomentCostsAtMostOneRequest(t *testing.T) {
 			t.Errorf("the run after a kill gives exit code %d, stderr %q; want 0 and nothing", got.code, got.stderr)
 		}
 
-		// Requests go in list order, so those of the next run start again at
-		// the killed run's last ticker or after it. That is one ticker at most.
 		again := api.requested()
 		if len(before)+len(again) > len(signalTickers)+1 {
 			t.Errorf("before the kill %v were requested, and after it %v; want at most one twice", before, again)
@@ -253,8 +241,6 @@ func TestBinary_AKillAtAnyMomentCostsAtMostOneRequest(t *testing.T) {
 	t.Logf("%d of %d kills came during the downloads", during, kills)
 }
 
-// The first signal waits for the last writes. If they hang, a second one must
-// end the process. Here a full pipe keeps the summary from being printed.
 func TestBinary_ASecondSignalEndsAHangingRun(t *testing.T) {
 	api := newHeldAPI(t)
 	reader, writer, err := os.Pipe()
@@ -299,8 +285,6 @@ func TestBinary_ASecondSignalEndsAHangingRun(t *testing.T) {
 	}
 }
 
-// fillPipe writes to an empty pipe until it holds as much as it can. It uses no
-// deadline, because on a busy machine one could pass before the pipe is full.
 func fillPipe(t *testing.T, writer *os.File) {
 	t.Helper()
 	conn, err := writer.SyscallConn()

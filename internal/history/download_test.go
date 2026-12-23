@@ -19,21 +19,17 @@ import (
 	"github.com/paulschick/eodhd"
 )
 
-// testToken stands for the user's secret. No output or file may contain it.
 const testToken = "secret-token-1234"
 
-// twoDays is a made-up reply with two trading days.
 const twoDays = `[{"date":"2020-01-02","open":296.24,"high":300.6,"low":295.19,"close":300.35,"adjusted_close":72.4683,"volume":135480400},` +
 	`{"date":"2020-01-03","open":0.000012,"high":300.58,"low":296.5,"close":297.43,"adjusted_close":71.7638,"volume":146322800.5}]`
 
-// fakeAPI answers requests for daily prices and records them.
 type fakeAPI struct {
 	server *httptest.Server
 
 	mu       sync.Mutex
 	requests []*http.Request
-	// reply answers the request for one ticker.
-	reply func(w http.ResponseWriter, ticker string)
+	reply    func(w http.ResponseWriter, ticker string)
 }
 
 func newFakeAPI(t *testing.T) *fakeAPI {
@@ -51,7 +47,6 @@ func newFakeAPI(t *testing.T) *fakeAPI {
 
 func tickerOf(r *http.Request) string { return strings.TrimPrefix(r.URL.Path, "/eod/") }
 
-// requested returns the tickers requested since the last call, in order.
 func (api *fakeAPI) requested() []string {
 	api.mu.Lock()
 	defer api.mu.Unlock()
@@ -63,8 +58,6 @@ func (api *fakeAPI) requested() []string {
 	return tickers
 }
 
-// newDownloader returns a Downloader for api whose clock stands at now, and its
-// log. It hardly waits before it retries.
 func newDownloader(t *testing.T, api *fakeAPI, now time.Time) (*Downloader, *bytes.Buffer) {
 	t.Helper()
 	client, err := eodhd.NewClient(testToken, eodhd.SetBaseURL(api.server.URL))
@@ -109,7 +102,6 @@ func writeText(t *testing.T, content string, path ...string) {
 	}
 }
 
-// savedManifest is the manifest as another program would read it.
 type savedManifest struct {
 	Version    int    `json:"version"`
 	From       string `json:"from"`

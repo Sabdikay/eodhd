@@ -11,7 +11,7 @@ import (
 // Date is a calendar day. Its text form is YYYY-MM-DD, or empty for the zero
 // Date. Two Dates for the same day are equal with ==.
 type Date struct {
-	midnight time.Time // UTC
+	midnight time.Time
 }
 
 // ParseDate reads a day in the form YYYY-MM-DD.
@@ -23,7 +23,6 @@ func ParseDate(s string) (Date, error) {
 	return dateOf(t), nil
 }
 
-// dateOf returns the day that t falls on in its own time zone.
 func dateOf(t time.Time) Date {
 	year, month, day := t.Date()
 	return Date{midnight: time.Date(year, month, day, 0, 0, 0, 0, time.UTC)}

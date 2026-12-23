@@ -15,7 +15,6 @@ import (
 	"time"
 )
 
-// newDataset downloads the tickers into a new directory and returns it.
 func newDataset(t *testing.T, d *Downloader, tickers ...string) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "data")
@@ -44,7 +43,6 @@ func TestRun_ACompleteDatasetNeedsNoRequestsAndNoToken(t *testing.T) {
 	}
 }
 
-// The dataset may be on a read-only or full disk by the time it is used.
 func TestRun_ACompleteDatasetNeedsNoWrites(t *testing.T) {
 	needsLock(t)
 	t.Parallel()
@@ -91,7 +89,6 @@ func TestRun_FetchesOnlyWhatIsMissing(t *testing.T) {
 			api.requested()
 			tc.change(t, dir)
 
-			// Without a token there is something to download but no way to do it.
 			var start *StartError
 			if _, err := New(nil, io.Discard).Run(t.Context(), Request{Dir: dir}); !errors.As(err, &start) {
 				t.Errorf("without a token: %v, want a *StartError", err)
@@ -135,16 +132,14 @@ func TestRun_ALaterRunKeepsTheDatesAndRetriesTheFailures(t *testing.T) {
 	if summary.Status != "complete" || summary.Tickers != (TickerCounts{Total: 2, OK: 1, AlreadyHad: 1}) || len(summary.Failures) > 0 {
 		t.Errorf("summary = %+v, want a complete dataset without failures", summary)
 	}
-	// The dataset's own dates may be repeated.
 	mustRun(t, d, Request{Dir: dir, From: ptr("2020-01-01"), To: ptr("2021-03-03")})
 }
 
-// Yesterday depends on UTC, not on the time zone of the machine.
 func TestRun_TheLastDayIsYesterdayInUTC(t *testing.T) {
 	t.Parallel()
 	api := newFakeAPI(t)
 	west := time.FixedZone("west", -10*60*60)
-	d, _ := newDownloader(t, api, time.Date(2021, 3, 4, 20, 0, 0, 0, west)) // 2021-03-05 06:00 UTC
+	d, _ := newDownloader(t, api, time.Date(2021, 3, 4, 20, 0, 0, 0, west))
 	summary := mustRun(t, d, Request{Dir: t.TempDir(), From: ptr("2020-01-01"), Tickers: []string{"A.US"}})
 	if got := summary.To.String(); got != "2021-03-04" {
 		t.Errorf("to = %s, want 2021-03-04", got)
@@ -162,7 +157,7 @@ func TestRun_WritesGitignoreOnlyInADirectoryOfItsOwn(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
 		files map[string]string
-		want  string // content of .gitignore after the run
+		want  string
 	}{
 		"new directory":           {nil, "*\n"},
 		"only a ticker list":      {map[string]string{"tickers.txt": "A.US\n"}, "*\n"},
@@ -198,7 +193,6 @@ func TestRun_WritesGitignoreOnlyInADirectoryOfItsOwn(t *testing.T) {
 				t.Errorf("stderr = %q, want a note about .gitignore only if none was written", log)
 			}
 
-			// The question is settled by the first run.
 			log.Reset()
 			mustRun(t, d, Request{Dir: dir, Tickers: []string{"B.US"}})
 			if log.Len() > 0 {
@@ -208,7 +202,6 @@ func TestRun_WritesGitignoreOnlyInADirectoryOfItsOwn(t *testing.T) {
 	}
 }
 
-// gitignoreIn returns the content of dir's .gitignore, or an empty string if there is none.
 func gitignoreIn(t *testing.T, dir string) string {
 	t.Helper()
 	content, err := os.ReadFile(filepath.Join(dir, ".gitignore"))
