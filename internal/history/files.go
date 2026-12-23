@@ -33,6 +33,24 @@ func readFile(root *os.Root, name string) ([]byte, error) {
 	return root.ReadFile(name)
 }
 
+// holdsOnlyTickerList reports whether root holds nothing except, at most, a
+// ticker list. A nil root is a directory that does not exist yet.
+func holdsOnlyTickerList(root *os.Root) (bool, error) {
+	if root == nil {
+		return true, nil
+	}
+	entries, err := fs.ReadDir(root.FS(), ".")
+	if err != nil {
+		return false, err
+	}
+	for _, entry := range entries {
+		if entry.Name() != tickersFile {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
 // writeFile replaces a file in root in one step, so that a crash leaves either
 // the old content or the new content and never a part of it.
 func writeFile(root *os.Root, name string, content []byte) error {

@@ -70,6 +70,7 @@ type run struct {
 	root     *os.Root // dir, or nil while it does not exist
 	manifest *manifest
 	isNew    bool // the dataset had no manifest
+	ownDir   bool // the directory holds nothing but, at most, a ticker list
 	list     tickerList
 	pending  []string // the listed tickers to download, in list order
 }
@@ -99,6 +100,9 @@ func (r *run) prepare(req Request) error {
 	}
 	if err := r.settleDates(from, to); err != nil {
 		return err
+	}
+	if r.ownDir, err = holdsOnlyTickerList(r.root); err != nil {
+		return startErrorf("cannot read the directory %s: %v", r.dir, err)
 	}
 	content, err := readFile(r.root, tickersFile)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {

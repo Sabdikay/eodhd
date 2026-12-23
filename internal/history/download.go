@@ -30,6 +30,11 @@ func (r *run) begin() error {
 			return err
 		}
 	}
+	if r.isNew {
+		if err := r.writeGitignore(); err != nil {
+			return err
+		}
+	}
 	r.manifest.Status = DatasetUnfinished
 	r.manifest.StopReason = ""
 	for _, ticker := range r.pending {
@@ -39,6 +44,16 @@ func (r *run) begin() error {
 		return err
 	}
 	return r.root.MkdirAll(csvDir, 0o755)
+}
+
+// writeGitignore keeps the dataset out of the user's repository. In a directory
+// that holds anything else, the rule could hide the user's own files.
+func (r *run) writeGitignore() error {
+	if !r.ownDir {
+		_, _ = fmt.Fprintf(r.log, "No %s was written, because %s holds other files. Take care not to commit the data.\n", gitignoreFile, r.dir)
+		return nil
+	}
+	return writeFile(r.root, gitignoreFile, []byte("*\n"))
 }
 
 func (r *run) createDir() error {
