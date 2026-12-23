@@ -115,6 +115,7 @@ func NewClient(token string, options ...ClientOption) (*Client, error) {
 
 	httpClient := cleanhttp.DefaultPooledClient()
 	httpClient.Timeout = DefaultTimeout
+	httpClient.CheckRedirect = checkRedirect
 	client.client = &retryablehttp.Client{
 		CheckRetry: func(ctx context.Context, resp *http.Response, err error) (bool, error) {
 			if ctx.Err() != nil {
@@ -252,6 +253,19 @@ func (c *Client) newRateLimiter(limitAmt int) *rate.Limiter {
 	}
 
 	return rate.NewLimiter(limit, burst)
+}
+
+// maxRedirects is the limit that net/http uses when CheckRedirect is not set.
+const maxRedirects = 10
+
+// checkRedirect removes the Referer header, in which net/http would send the
+// previous URL, and with it the API token, to the target of a redirect.
+func checkRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= maxRedirects {
+		return fmt.Errorf("stopped after %d redirects", maxRedirects)
+	}
+	req.Header.Del("Referer")
+	return nil
 }
 
 // apiTokenValue matches the value of the api_token query parameter in a URL.

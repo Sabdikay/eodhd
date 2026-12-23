@@ -155,7 +155,7 @@ log.Printf("Fetched %d exchanges", len(exchanges))
 
 ### API Token
 
-EODHD accepts the token only as the `api_token` query parameter, so every request URL carries it over HTTPS. The client masks it as `api_token=REDACTED` everywhere it hands a URL back to you: in errors that include the request URL, such as connection failures, and in `resp.Request.URL`. If you build requests yourself with `NewGetRequest` or `Do`, or log URLs in your own transport, redact the token there too.
+EODHD accepts the token only as the `api_token` query parameter, so every request URL carries it over HTTPS. The client masks it as `api_token=REDACTED` everywhere it hands a URL back to you: in errors that include the request URL, such as connection failures, and in `resp.Request.URL`. When the client follows a redirect, it does not send the earlier URL to the new address. If you build requests yourself with `NewGetRequest` or `Do`, or log URLs in your own transport, redact the token there too.
 
 ## Status and roadmap
 
