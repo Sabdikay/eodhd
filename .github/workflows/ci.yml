@@ -60,13 +60,9 @@ jobs:
         if: matrix.check == 'test'
         run: go test -race ./...
 
-  test-os:
-    name: test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos, windows]
+  test-windows:
+    name: test (windows)
+    runs-on: windows-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
