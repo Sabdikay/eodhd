@@ -71,10 +71,13 @@ func main() {
 | `client.OhlcvService` | `GetOhlcv(ctx, symbol, countryCode, format, from, to)` | Historical end-of-day OHLCV bars for a single ticker |
 | `client.SplitService` | `GetSplits(ctx, symbol, countryCode, format, from, to)` | Historical stock splits for a single ticker |
 | `client.DividendService` | `GetDividends(ctx, symbol, countryCode, format, from, to)` | Historical dividends for a single ticker (defaults to JSON for full details) |
+| `client.CalendarService` | `GetEarnings(ctx, symbols, from, to)` | Reported and upcoming earnings by report date (JSON) |
 | `client.BulkEodService` | `GetBulkEod(ctx, exchange, format)` | Bulk end-of-day prices for an entire exchange |
 | `client.TickerService` | `GetTickers(ctx, exchangeCode, format)` | List of all tickers traded on an exchange |
 | `client.ExchangesService` | `GetExchanges(ctx)` | List of all supported financial exchanges |
 | `client.SearchService` | `Search(ctx, query, options)` | Find active instruments by ticker, company name, or ISIN |
+
+The [earnings calendar](https://eodhd.com/financial-apis/calendar-upcoming-earnings-ipos-and-splits) defaults to today through seven days ahead, even for a single symbol. For historical results, pass explicit dates. A year across all tickers can return about 21 MB, so split large requests into shorter date ranges.
 
 More runnable examples are available in [`cmd/examples/`](cmd/examples/).
 
