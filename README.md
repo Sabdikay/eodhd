@@ -23,6 +23,8 @@ go get github.com/paulschick/eodhd
 
 ## Quick Start
 
+You need an EODHD API token. [Get one from EODHD](https://eodhd.com?via=paulschick) (affiliate link: I may earn a commission if you subscribe).
+
 ```go
 package main
 
@@ -219,7 +221,7 @@ Add the install directory to your `PATH` if it is not there yet.
 
 ### Download prices
 
-EODHD's public `demo` token works for a few tickers, including these three. For others, use [your own token](https://eodhd.com/).
+EODHD's public `demo` token works for a few tickers, including these three. For others, use [your own token](https://eodhd.com?via=paulschick) (affiliate link).
 
 ```bash
 export EODHD_API_TOKEN=demo
