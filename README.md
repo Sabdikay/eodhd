@@ -66,6 +66,7 @@ func main() {
 |---------|--------|-------------|
 | `client.OhlcvService` | `GetOhlcv(ctx, symbol, countryCode, format, from, to)` | Historical end-of-day OHLCV bars for a single ticker |
 | `client.SplitService` | `GetSplits(ctx, symbol, countryCode, format, from, to)` | Historical stock splits for a single ticker |
+| `client.DividendService` | `GetDividends(ctx, symbol, countryCode, format, from, to)` | Historical dividends for a single ticker (defaults to JSON for full details) |
 | `client.BulkEodService` | `GetBulkEod(ctx, exchange, format)` | Bulk end-of-day prices for an entire exchange |
 | `client.TickerService` | `GetTickers(ctx, exchangeCode, format)` | List of all tickers traded on an exchange |
 | `client.ExchangesService` | `GetExchanges(ctx)` | List of all supported financial exchanges |
@@ -77,7 +78,7 @@ More runnable examples are available in [`cmd/examples/`](cmd/examples/).
 
 ### Response Formats
 
-Most endpoints accept a `*eodhd.RequestFormat` argument (defaulting to CSV when `nil`):
+Most endpoints that accept a `*eodhd.RequestFormat` argument default to CSV when it is `nil`. Dividend history defaults to JSON; CSV includes only the ex-dividend date and split-adjusted amount.
 
 - `eodhd.GetFormatCsv()` — CSV format
 - `eodhd.GetFormatJson()` — JSON format
@@ -262,13 +263,12 @@ For newer prices, start a new directory: copy `tickers.txt` there and run the co
 
 ## Status and roadmap
 
-The client covers six endpoints today: historical OHLCV, stock splits, bulk end-of-day prices, tickers, exchanges, and ticker search.
+The client covers seven endpoints today: historical OHLCV, stock splits, dividends, bulk end-of-day prices, tickers, exchanges, and ticker search.
 
 These endpoints are next:
 
 - Fundamentals ([#77](https://github.com/paulschick/eodhd/issues/77))
 - Intraday prices ([#75](https://github.com/paulschick/eodhd/issues/75))
-- Dividends ([#73](https://github.com/paulschick/eodhd/issues/73))
 - Real-time prices ([#76](https://github.com/paulschick/eodhd/issues/76))
 
 If you need one of them, or one that is not listed, [open an issue](https://github.com/paulschick/eodhd/issues).
