@@ -7,6 +7,8 @@
 
 Go API wrapper for the [EODHD (End of Day Historical Data)](https://eodhd.com/financial-apis/) financial API, with built-in rate limiting, automatic retries, and support for both CSV and JSON response formats. It also includes a [command](#command-line-download-price-history) that downloads price history to CSV files.
 
+Write-up: [EODHD API Client in Go: Pull Stock Data with AI Agents](https://paul-schick.com/posts/eodhd-api-client-go/)
+
 ## Why this client
 
 - **Rate limiting from EODHD's own headers.** The client reads your per-minute limit from the first response that reports it, then paces later requests and retries against it.
@@ -22,6 +24,8 @@ go get github.com/paulschick/eodhd
 ```
 
 ## Quick Start
+
+You need an EODHD API token. [Get one from EODHD](https://eodhd.com?via=paulschick) (affiliate link: I may earn a commission if you subscribe).
 
 ```go
 package main
@@ -219,7 +223,7 @@ Add the install directory to your `PATH` if it is not there yet.
 
 ### Download prices
 
-EODHD's public `demo` token works for a few tickers, including these three. For others, use [your own token](https://eodhd.com/).
+EODHD's public `demo` token works for a few tickers, including these three. For others, use [your own token](https://eodhd.com?via=paulschick) (affiliate link).
 
 ```bash
 export EODHD_API_TOKEN=demo
